@@ -1597,6 +1597,14 @@ async function conduzir(body, { aoReceber } = {}) {
     };
   }
 
+  // Placa impressa no ticket: os tickets novos já trazem. Vale como a placa da
+  // legenda — que continua mandando, se a pessoa a escreveu —, então o ticket
+  // já sai identificado e as perguntas de identificação/placa não são feitas.
+  if (!msg.placa && ocr.placa) {
+    msg.placa = ocr.placa;
+    msg.placaDoTicket = true;
+  }
+
   // Ticket travado por tentativa em pátio cheio. Vem cedo: um ticket que
   // depende de decisão humana não deve consumir OCR, navegador nem foto do
   // cliente — e muito menos validar em outro pátio enquanto espera.

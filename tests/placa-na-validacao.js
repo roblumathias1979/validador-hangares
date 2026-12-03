@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * A placa NUNCA chega vazia ao ValidPark.
+ * (inclui a placa impressa no ticket) A placa NUNCA chega vazia ao ValidPark.
  *
  * No primeiro teste real do VOASP (17/09/2026) o cliente respondeu SIM e
  * recebeu "OPS: Digite a placa do veiculo corretamente". A pendência da cota
@@ -71,7 +71,8 @@ child.execFileSync = (_cmd, args) => {
 
 const ocr = require(path.join(RAIZ, 'scripts', 'ocr-ticket.js'));
 let ticketAtual = '011709101527';
-ocr.lerTicket = async () => ({ status: 'ocr_ok', ticket: ticketAtual, dataEmissaoIso: new Date().toISOString() });
+let placaNoTicket = null;
+ocr.lerTicket = async () => ({ status: 'ocr_ok', ticket: ticketAtual, dataEmissaoIso: new Date().toISOString(), placa: placaNoTicket });
 
 const http = require('http');
 http.request = (_o, cb) => {
@@ -127,6 +128,23 @@ async function main() {
   conferir('anota a nova placa', corrigida.status === 'placa_anotada', `veio "${corrigida.status}"`);
   await processar(texto('sim'), {});
   conferir('valida com a placa corrigida', placaEnviadaAoSite === 'XYZ9876', `foi "${placaEnviadaAoSite}"`);
+
+  console.log('\nPlaca impressa no TICKET: usa sem pedir nem avisar de placa padrão');
+  ticketAtual = '011709101530';
+  placaNoTicket = 'QWE1R23';
+  placaEnviadaAoSite = '(não chamado)';
+  const doTicket = await processar(foto(), {});
+  conferir('vai direto para a cota', doTicket.status === 'requer_decisao_cota_mensal', `veio "${doTicket.status}"`);
+  const doTicketSim = await processar(texto('sim'), {});
+  conferir('valida com a placa do ticket', placaEnviadaAoSite === 'QWE1R23', `foi "${placaEnviadaAoSite}"`);
+  conferir('não diz que usou a placa padrão', !/placa padr[ãa]o/i.test(doTicketSim.mensagemWhatsapp || ''));
+
+  console.log('\nPlaca na legenda ganha da placa do ticket');
+  ticketAtual = '011709101531';
+  placaEnviadaAoSite = '(não chamado)';
+  await processar(foto('ETZ4780'), {});
+  await processar(texto('sim'), {});
+  conferir('valida com a da legenda', placaEnviadaAoSite === 'ETZ4780', `foi "${placaEnviadaAoSite}"`);
 
   console.log(`\n${falhas ? `${falhas} falha(s)` : 'tudo certo'}`);
 }

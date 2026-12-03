@@ -59,12 +59,15 @@ Responda APENAS com um JSON (sem markdown, sem texto antes ou depois) neste form
 {
   "ticket": "<os 12 dígitos, só números, ou null se não conseguir ler com certeza>",
   "dataEmissaoDDMMAAHHMMSS": "<string exatamente como impressa, ex: 19/03/26 09:25:21, ou null>",
+  "placa": "<a placa do veículo, SE estiver impressa no ticket (rotulada 'Placa'), no formato ABC1234 ou ABC1D23, sem hífen ou espaço; null se o ticket não trouxer placa ou se ela não estiver legível com certeza>",
   "temTicket": true | false,
   "confianca": "alta" | "baixa",
   "motivo": "<se confianca=baixa, explique brevemente por quê (borrado, cortado, não é um ticket #1Park, etc); se alta, string vazia>"
 }
 
 Sobre "temTicket": responda false quando NÃO houver nenhum ticket de estacionamento na imagem — uma foto só de veículo, de pessoa, de documento ou de qualquer outra coisa. Responda true quando houver um ticket na foto, mesmo que ilegível, borrado ou cortado. A pergunta é se o ticket ESTÁ na imagem, não se dá para lê-lo.
+
+Sobre "placa": alguns tickets trazem a placa do veículo impressa. Leia-a apenas do papel do ticket — NUNCA de um veículo que apareça na foto. Se a placa não estiver impressa no ticket, ou houver dúvida em qualquer caractere, use null (a falta de placa não torna a confiança baixa).
 
 Se a imagem não for claramente um ticket #1Park, ou se qualquer um dos dois campos não puder ser lido com certeza, use confianca "baixa" e ticket/dataEmissaoDDMMAAHHMMSS null — não adivinhe dígitos.`;
 
@@ -398,6 +401,10 @@ async function lerTicket(origem) {
       status: 'ocr_ok',
       ticket,
       dataEmissaoIso,
+      // Placa impressa no próprio ticket (os tickets novos trazem). Passa pelo
+      // mesmo extrairPlaca dos outros caminhos: o que não for placa válida vira
+      // null, e o fluxo segue como antes (legenda, foto do veículo ou genérica).
+      placa: extrairPlaca(String(extraido.placa || '')),
       conferencia,
       modelo,
       // Só vêm preenchidos quando o hangar exige a foto com o veículo; quem
