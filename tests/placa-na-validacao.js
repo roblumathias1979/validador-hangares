@@ -52,6 +52,7 @@ process.on('uncaughtException', (e) => { restaurar(); console.error(e); process.
   v.grupoWhatsappId = GRUPO_VOASP;
   v.cotaMensalValidacoes = 20;
   v.perguntarIdentificacao = false;
+  v.perguntarPlaca = false;
   fs.writeFileSync(path.join(RAIZ, 'config/hangares.json'), JSON.stringify(cfg, null, 2) + '\n');
 }
 

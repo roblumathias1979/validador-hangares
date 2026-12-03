@@ -26,6 +26,7 @@ const DADOS = ['data/validacoes.jsonl', 'data/pendencias.json', 'data/fotos-usad
 // Estado de um hangar "comum": sem pergunta nenhuma, sem cota, sem foto. É o
 // ponto de partida de quase todo teste, e declarar o contrário é explícito.
 const PADRAO = {
+  perguntarPlaca: false,
   perguntarIdentificacao: false,
   exigeFotoVeiculoNoLocal: false,
   placaObrigatoria: false,
@@ -58,13 +59,21 @@ function pareSeAoVivo() {
   } catch (e) { /* sem snapshot legível: ambiente de teste, pode seguir */ }
 }
 
+// Foto do estado ORIGINAL, tirada na primeira chamada. Teste que monta o cenário
+// mais de uma vez (confirmar-veiculo) fotografava o config já alterado e o
+// "restaurava" sujo, deixando chaves de teste no arquivo versionado.
+let original = null;
+
 function montar({ hangares = {}, zerarDados = true } = {}) {
   pareSeAoVivo();
-  const guardado = {};
-  for (const arquivo of [CONFIG, ...DADOS]) {
-    const p = path.join(RAIZ, arquivo);
-    guardado[arquivo] = fs.existsSync(p) ? fs.readFileSync(p, 'utf-8') : null;
+  if (!original) {
+    original = {};
+    for (const arquivo of [CONFIG, ...DADOS]) {
+      const p = path.join(RAIZ, arquivo);
+      original[arquivo] = fs.existsSync(p) ? fs.readFileSync(p, 'utf-8') : null;
+    }
   }
+  const guardado = original;
 
   let restaurado = false;
   const restaurar = () => {

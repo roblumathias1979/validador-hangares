@@ -1188,7 +1188,9 @@ async function conduzir(body, { aoReceber } = {}) {
         pendencias.registrar(msg.grupoId, msg.remetenteId, { ...pendente, tipo: 'informar_identificacao' });
         return {
           status: 'aguardando_identificacao', hangarId: hangar.id, grupoId: msg.grupoId, ticket: pendente.ticket,
-          mensagemWhatsapp: 'Certo. Mande o *nome do cliente*, o *carro* ou a *placa*.',
+          mensagemWhatsapp: hangar.perguntarIdentificacao
+            ? 'Certo. Mande o *nome do cliente*, o *carro* ou a *placa*.'
+            : 'Certo. Mande a *placa* do veículo.',
           notificarAdmin: false, responder: true, etapa: 'pedido_identificacao',
         };
       }
@@ -1372,6 +1374,27 @@ async function conduzir(body, { aoReceber } = {}) {
 
     const local = avaliarLocal(hangar, r.local, r.localMotivo);
     const infoLocal = { local: local.local, localMotivo: local.motivo || null, cenario: r.cenario || null };
+
+    // A placa IMPRESSA no ticket tem que bater com a placa do veículo da foto.
+    // Se a foto mostra outro carro, o ticket está sendo usado para um veículo que
+    // não é o dele — recusa e avisa a administração. A pendência volta inteira, e
+    // a foto NÃO é queimada: quem se enganou de carro reenvia só a foto certa.
+    // Se a placa não puder ser lida na foto, não há o que comparar: segue só com a
+    // conferência de local, como antes.
+    if (pedido.placaDoTicket && r.placa && r.placa !== pedido.placa) {
+      pedido.tentativasFoto = (pedido.tentativasFoto || 0) + 1;
+      pendencias.registrar(msg.grupoId, msg.remetenteId, pedido);
+      return {
+        ...infoLocal,
+        status: 'placa_diverge_do_ticket', hangarId: hangar.id, grupoId: msg.grupoId, ticket: pedido.ticket,
+        placaTicket: pedido.placa, placaFoto: r.placa,
+        mensagem: `Placa do ticket ${pedido.placa} diferente da placa da foto do veículo ${r.placa}.`,
+        mensagemWhatsapp: `⚠️ A placa do ticket (*${pedido.placa}*) não confere com a placa do veículo na foto (*${r.placa}*).\n\n`
+          + 'Mande a foto do veículo que pertence a esse ticket. '
+          + `O ticket ${pedido.ticket} continua aguardando por ${pendencias.VALIDADE_MS / 60000} minutos.`,
+        notificarAdmin: true, responder: true, etapa: 'conferencia_placa',
+      };
+    }
 
     // Placa, em ordem de confiança: a lida na foto do veículo (é o próprio
     // carro, a fonte mais direta), depois a que o cliente escreveu na legenda
@@ -1808,7 +1831,13 @@ async function conduzir(body, { aoReceber } = {}) {
   // está identificado, e a placa vira a identificação. Perguntar de novo seria
   // pedir o que a pessoa acabou de dar — e é o fluxo que o grupo do Solojet já
   // usava antes da pergunta existir (foto + "FLI8888" na legenda).
-  if (hangar.perguntarIdentificacao && !msg.placa) {
+  // Sem placa (nem na legenda, nem impressa no ticket), o cliente é perguntado
+  // se quer validar informando a placa — em TODOS os pátios, não só nos que têm
+  // a pergunta de identificação ligada. Pedido do usuário em 03/12/2026. Fica de
+  // fora o antifraude (a placa sai da foto do veículo) e quem tiver
+  // `perguntarPlaca: false` no config.
+  const perguntaPlaca = !msg.placa && !hangar.exigeFotoVeiculoNoLocal && hangar.perguntarPlaca !== false;
+  if ((hangar.perguntarIdentificacao && !msg.placa) || perguntaPlaca) {
     pendencias.registrar(msg.grupoId, msg.remetenteId, {
       ticket: ocr.ticket,
       placa: msg.placa || null,
@@ -1824,7 +1853,10 @@ async function conduzir(body, { aoReceber } = {}) {
       grupoId: msg.grupoId,
       ticket: ocr.ticket,
       mensagemWhatsapp: `Recebi o ticket ${ocr.ticket}.\n\n`
-        + 'Você quer identificar esse ticket com nome de cliente, carro ou placa? Responda *SIM* ou *NÃO*.',
+        + (hangar.perguntarIdentificacao
+          ? 'Você quer identificar esse ticket com nome de cliente, carro ou placa? Responda *SIM* ou *NÃO*.'
+          : 'Esse ticket não traz a placa do veículo. Quer validar informando a placa? Responda *SIM* ou *NÃO* '
+            + '(se não, valido com a placa padrão).'),
       notificarAdmin: false,
       responder: true,
       etapa: 'decisao_identificacao',
@@ -1888,6 +1920,7 @@ async function conduzir(body, { aoReceber } = {}) {
       ticket: ocr.ticket,
       placa: msg.placa || null,       // da legenda, se veio; senão a foto do carro decide
       placaEhGenerica: !msg.placa,
+      placaDoTicket: msg.placaDoTicket === true,   // confere com a placa da foto do veículo
       dataEmissaoIso: ocr.dataEmissaoIso,
       hangarId: hangar.id,
       tipo: 'foto_local',
