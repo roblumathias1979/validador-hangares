@@ -17,6 +17,8 @@ const path = require('path');
 // Aqui o .env é a fonte da verdade. Quem edita o arquivo espera que valha.
 require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env'), override: true });
 
+const { adaptador } = require('./sistemas');
+
 const CONFIG_PATH = path.join(__dirname, '..', '..', 'config', 'hangares.json');
 
 function carregarConfig() {
@@ -84,6 +86,11 @@ function buscarHangarPorGrupo(config, grupoId) {
 }
 
 async function login(page, hangar) {
+  // Pátio de outro sistema (ex.: Parco, em Sorocaba) tem login próprio; o fluxo
+  // abaixo é só do ValidPark e usaria seletores que não existem lá.
+  const outro = adaptador(hangar);
+  if (outro) return outro.login(page, hangar);
+
   const seletores = hangar.seletores || {};
   const usuario = process.env[hangar.usuarioEnvVar];
   const senha = process.env[hangar.senhaEnvVar];
