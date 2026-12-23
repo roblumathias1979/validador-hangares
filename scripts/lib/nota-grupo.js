@@ -20,15 +20,54 @@ function aprovadores(config) {
   return [...(config.aprovadores || []), ...admins.filter((a) => !String(a).endsWith('@g.us'))].map(soDigitos).filter(Boolean);
 }
 
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const reais = (v) => Number(v).toFixed(2).replace('.', ',');
+const diaMes = (iso) => String(iso || '').slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+const linkConsulta = (chaveNfse) => `https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${chaveNfse}`;
+
+// Situação atual de cada pedido já tentado. Registros antigos só têm a chave
+// "documento|unidade|checkin|checkout|total"; dela saem os dados que faltarem.
+function notasDoGrupo(registros) {
+  const porPedido = new Map();
+  for (const r of registros) porPedido.set(r.chave, { ...porPedido.get(r.chave), ...r });
+  return [...porPedido.values()]
+    .filter((r) => ['tentando', 'emitida', 'incerta'].includes(r.situacao))
+    .map((r) => {
+      const [documento, unidadeId, checkin, checkout, total] = r.chave.split('|');
+      const unidade = unidades.find((u) => u.id === unidadeId);
+      return { documento, unidadeNome: unidade ? unidade.nome : unidadeId, checkin, checkout, total, ...r };
+    });
+}
+
+// "notas" lista as últimas; "notas fulano" (nome, CPF/CNPJ ou placa) procura.
+function responderConsulta(termo, registros) {
+  const busca = semAcento(termo);
+  const numeros = busca.replace(/[.\-/\s]/g, '');
+  const achadas = notasDoGrupo(registros).filter((n) => !busca
+    || semAcento(n.nome).includes(busca) || semAcento(n.placa).includes(busca)
+    || (/^\d{11,14}$/.test(numeros) && n.documento === numeros));
+  if (!achadas.length) {
+    return `Nenhuma nota ${busca ? `encontrada para "${termo}"` : 'registrada'} entre as pedidas neste grupo.\n`
+      + 'Notas feitas direto no site não entram aqui.';
+  }
+  const linhas = achadas.slice(-10).reverse().map((n) => `• ${n.nome || n.documento} - R$ ${reais(n.total)} - `
+    + `${n.unidadeNome} (${diaMes(n.checkin)} a ${diaMes(n.checkout)})\n  `
+    + (n.situacao === 'emitida'
+      ? `✅ emitida em ${diaMes(n.quando)}${n.chaveNfse ? `\n  ${linkConsulta(n.chaveNfse)}` : ''}`
+      : '⚠️ sem confirmação, confira no Emissor Nacional'));
+  const corte = achadas.length > 10 ? ` (últimas 10 de ${achadas.length})` : '';
+  return `*Notas deste grupo*${corte}:\n${linhas.join('\n')}`;
+}
+
 const chaveDoPedido = (p) => [p.documento, p.unidadeId, p.checkin, p.checkout, p.total].join('|');
 
 function registroEm(arquivo) {
+  const listar = () => (fs.existsSync(arquivo)
+    ? fs.readFileSync(arquivo, 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    : []);
   return {
-    ultimo(chave) {
-      if (!fs.existsSync(arquivo)) return null;
-      return fs.readFileSync(arquivo, 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
-        .filter((r) => r.chave === chave).pop() || null;
-    },
+    listar,
+    ultimo: (chave) => listar().filter((r) => r.chave === chave).pop() || null,
     anotar(chave, situacao, extra = {}) {
       fs.mkdirSync(path.dirname(arquivo), { recursive: true });
       fs.appendFileSync(arquivo, `${JSON.stringify({ quando: new Date().toISOString(), chave, situacao, ...extra })}\n`);
@@ -73,6 +112,9 @@ async function conduzirNota(msg, deps = {}) {
   };
   const completando = aberta && aberta.tipo === 'completar_nota';
 
+  const consulta = String(msg.texto).trim().match(/^notas(?:\s+emitidas)?(?:\s+(?:de\s+|da\s+|do\s+)?([^\n]+))?$/i);
+  if (consulta) return responder('nota_consulta', responderConsulta((consulta[1] || '').trim(), registro.listar()));
+
   if (ehPedidoDeNota(msg.texto)) {
     if (aberta && !completando) return responder('nota_ocupado', `Ainda há um pedido aguardando resposta (${aberta.pedido.nome}). Responda SIM ou NÃO e mande este de novo.`);
     return avaliar(extrairCampos(msg.texto), msg.remetenteId);
@@ -114,11 +156,14 @@ async function conduzirNota(msg, deps = {}) {
   try {
     const r = await emitirNota(pedido, config, {
       emitir: config.emissaoLigada === true,
-      aoClicar: () => { clicou = true; registro.anotar(chave, 'tentando'); },
+      aoClicar: () => {
+        clicou = true;
+        registro.anotar(chave, 'tentando', { nome: pedido.nome, placa: pedido.placa });
+      },
     });
     if (!r.emitida) return responder('nota_teste', `Modo de teste: preenchi a nota de ${pedido.nome} até a revisão. *Não foi emitida.*`);
     registro.anotar(chave, 'emitida', { chaveNfse: r.chave });
-    return responder('nota_emitida', `✅ Nota de ${pedido.nome} emitida (R$ ${pedido.total.toFixed(2).replace('.', ',')}).\nChave: ${r.chave}\nConsultar: https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${r.chave}\n`
+    return responder('nota_emitida', `✅ Nota de ${pedido.nome} emitida (R$ ${pedido.total.toFixed(2).replace('.', ',')}).\nChave: ${r.chave}\nConsultar: ${linkConsulta(r.chave)}\n`
       + 'PDF: no Emissor Nacional, em NFS-e Emitidas, use *Download DANFSe* (o site pede "Sou humano").');
   } catch (erro) {
     if (clicou) registro.anotar(chave, 'incerta', { erro: erro.message });

@@ -23,7 +23,7 @@ function mundo(emitirNota) {
       config,
       emitirNota,
       pendencias: { buscar: () => aberta, registrar: (g, r, d) => { aberta = d; }, consumir: () => { const x = aberta; aberta = null; return x; } },
-      registro: { ultimo: (c) => linhas.filter((l) => l.chave === c).pop() || null, anotar: (chave, situacao) => linhas.push({ chave, situacao }) },
+      registro: { ultimo: (c) => linhas.filter((l) => l.chave === c).pop() || null, listar: () => linhas, anotar: (chave, situacao, extra) => linhas.push({ quando: '2026-12-22T12:00:00Z', chave, situacao, ...extra }) },
     },
   };
 }
@@ -40,6 +40,14 @@ const msg = (texto, resposta = null, tel = '5511900000001') => ({ tipo: 'texto',
   assert.strictEqual(await passo(msg(pedido)), 'nota_repetida');
   assert.strictEqual(await passo(msg('sim', 'sim')), 'nota_ignorada');
   assert.strictEqual(chamadas, 1);
+
+  // consulta das notas do grupo
+  const texto = async (t) => (await conduzirNota(msg(t), ok.deps)).mensagemWhatsapp;
+  for (const t of ['notas', 'Notas emitidas', 'notas cliente', 'notas 529.982.247-25', 'notas abc1d23']) {
+    const resposta = await texto(t);
+    assert(resposta.includes('Cliente de Teste') && resposta.includes('chave=X1'), `${t}: ${resposta}`);
+  }
+  assert((await texto('notas fulano')).includes('Nenhuma nota'));
 
   const falha = mundo(async (p, c, o) => { o.aoClicar(); throw new Error('caiu'); });
   await conduzirNota(msg(pedido), falha.deps);
