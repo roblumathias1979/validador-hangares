@@ -1,5 +1,5 @@
 {
-  "_comentario": "Unidades aceitas no pedido de nota fiscal (campo HOTEL/UNIDADE). Nomes e apelidos copiados de fechamento-caixa/config/unidades.json em 22/12/2026.",
+  "_comentario": "Unidades que emitem nota pelo grupo (campo HOTEL/UNIDADE). Nomes e apelidos copiados de fechamento-caixa/config/unidades.json; só as cinco definidas em 22/12/2026.",
   "unidades": [
     {
       "id": "rua-paraiba",
@@ -41,30 +41,6 @@
         "hotel euro",
         "dan euro",
         "dan/euro"
-      ]
-    },
-    {
-      "id": "1carwash",
-      "nome": "1Carwash",
-      "apelidos": [
-        "carwash",
-        "1carwash",
-        "car wash"
-      ]
-    },
-    {
-      "id": "1park-ubatuba",
-      "nome": "1Park Ubatuba",
-      "apelidos": [
-        "ubatuba",
-        "1park ubatuba"
-      ]
-    },
-    {
-      "id": "vila-mariana",
-      "nome": "Vila Mariana",
-      "apelidos": [
-        "vila mariana"
       ]
     }
   ]

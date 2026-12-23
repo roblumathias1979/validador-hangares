@@ -61,5 +61,13 @@ const msg = (texto, resposta = null, tel = '5511900000001') => ({ tipo: 'texto',
   assert.strictEqual(x.status, 'nota_aguardando_sim', x.mensagemWhatsapp);
   assert(x.mensagemWhatsapp.includes('R$ 40,00'));
 
+  // sem unidade: mostra a lista e aceita o número
+  const semU = mundo(async () => ({ emitida: false }));
+  let y = await conduzirNota(eu(pedido.replace('HOTEL: ÍBIS STYLES\n', '')), semU.deps);
+  assert(y.mensagemWhatsapp.includes('Qual a unidade') && y.mensagemWhatsapp.includes('4 - Hotel Ibis Styles'), y.mensagemWhatsapp);
+  y = await conduzirNota(eu('4'), semU.deps);
+  assert.strictEqual(y.status, 'nota_aguardando_sim', y.mensagemWhatsapp);
+  assert(y.mensagemWhatsapp.includes('Hotel Ibis Styles'));
+
   console.log('OK — grupo de notas');
 })().catch((e) => { console.error(e); process.exit(1); });

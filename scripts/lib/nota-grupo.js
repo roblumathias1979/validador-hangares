@@ -5,6 +5,7 @@ const pendencias = require('./pendencias');
 const { ehPedidoDeNota, conferirCampos, extrairCampos, montarResumo, ROTULOS } = require('./pedido-nota');
 
 const RAIZ = path.join(__dirname, '..', '..');
+const unidades = require('../../config/unidades-nota.json').unidades;
 const CHAVE_PENDENCIA = 'nota'; // um pedido por vez no grupo, para o SIM não ter dúvida
 
 const lerConfig = () => JSON.parse(fs.readFileSync(path.join(RAIZ, 'config', 'nota-fiscal.json'), 'utf-8'));
@@ -56,7 +57,11 @@ async function conduzirNota(msg, deps = {}) {
       const campo = lido.comProblema[0];
       pend.registrar(msg.grupoId, CHAVE_PENDENCIA, { tipo: 'completar_nota', campos, campo, autor });
       const restam = new Set(lido.comProblema).size - 1;
-      return responder('nota_incompleta', `${lido.problemas[0]}\nResponda só com: *${ROTULOS[campo]}*`
+      const pergunta = campo === 'unidade'
+        ? `${campos.unidade ? `${lido.problemas[0]}\n` : ''}*Qual a unidade que deseja emitir a nota?*\n`
+          + `${unidades.map((u, i) => `${i + 1} - ${u.nome}`).join('\n')}\nResponda com o número ou o nome`
+        : `${lido.problemas[0]}\nResponda só com: *${ROTULOS[campo]}*`;
+      return responder('nota_incompleta', `${pergunta}`
         + `${restam ? ` (depois faltam mais ${restam})` : ''}\nPara desistir, responda NÃO.`);
     }
     if (bloqueia(registro.ultimo(chaveDoPedido(lido.pedido)))) {
@@ -85,6 +90,11 @@ async function conduzirNota(msg, deps = {}) {
     // Um SIM antes da hora não vira valor de campo.
     if (!temRotulo && msg.resposta === 'sim') return responder('nota_incompleta', `Ainda falta: *${ROTULOS[aberta.campo]}*.`);
     const novos = temRotulo ? informados : { [aberta.campo]: String(msg.texto).trim() };
+    // Unidade escolhida pelo número da lista.
+    if (!temRotulo && aberta.campo === 'unidade') {
+      const escolhida = unidades[Number(String(msg.texto).trim()) - 1];
+      if (escolhida) novos.unidade = escolhida.nome;
+    }
     return avaliar({ ...aberta.campos, ...novos }, aberta.autor);
   }
 
