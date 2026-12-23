@@ -1,0 +1,55 @@
+{
+  "_comentario": "Unidades que emitem nota pelo grupo (campo HOTEL/UNIDADE), definidas pelo usuário em 22/12/2026.",
+  "unidades": [
+    {
+      "id": "rua-paraiba",
+      "nome": "Rua Paraíba",
+      "apelidos": [
+        "rua paraiba",
+        "paraiba"
+      ]
+    },
+    {
+      "id": "hotel-nacional-inn",
+      "nome": "Hotel Nacional Inn",
+      "apelidos": [
+        "nacional inn",
+        "nacional"
+      ]
+    },
+    {
+      "id": "argentina-mall",
+      "nome": "Argentina Mall",
+      "apelidos": [
+        "argentina mall",
+        "argentina"
+      ]
+    },
+    {
+      "id": "hotel-ibis-styles",
+      "nome": "Hotel Ibis Styles",
+      "apelidos": [
+        "ibis styles",
+        "ibis"
+      ]
+    },
+    {
+      "id": "hotel-dan-euro",
+      "nome": "Hotel Dan/Euro",
+      "apelidos": [
+        "hotel dan",
+        "hotel euro",
+        "dan euro",
+        "dan/euro"
+      ]
+    },
+    {
+      "id": "patio-balneario",
+      "nome": "Pátio Balneário",
+      "apelidos": [
+        "balneario",
+        "patio balneario"
+      ]
+    }
+  ]
+}

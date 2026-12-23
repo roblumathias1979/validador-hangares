@@ -34,6 +34,7 @@ const { carregarConfig, buscarHangar } = require('./lib/hangar');
 const { blocoPromptLocal, promptSomenteLocal } = require('./lib/conferir-local');
 const { extrairPlaca } = require('./lib/whatsapp');
 const referencias = require('./lib/referencias');
+const { numeroPeloQr } = require('./lib/qr-ticket');
 
 const MODELO = 'claude-sonnet-5';
 // Modelo barato tentado PRIMEIRO no ticket simples (sem conferência de local).
@@ -69,7 +70,7 @@ Sobre "temTicket": responda false quando NÃO houver nenhum ticket de estacionam
 
 Sobre "placa": alguns tickets trazem a placa do veículo impressa. Leia-a apenas do papel do ticket — NUNCA de um veículo que apareça na foto. Se a placa não estiver impressa no ticket, ou houver dúvida em qualquer caractere, use null (a falta de placa não torna a confiança baixa).
 
-Se a imagem não for claramente um ticket #1Park, ou se qualquer um dos dois campos não puder ser lido com certeza, use confianca "baixa" e ticket/dataEmissaoDDMMAAHHMMSS null — não adivinhe dígitos.`;
+Leia cada campo de forma INDEPENDENTE e NUNCA adivinhe dígitos. ALGUNS TICKETS NÃO IMPRIMEM O NÚMERO (ele fica só no QR code — o papel mostra apenas "Placa:" e "Data/Hora:"). Nesse caso deixe "ticket" null, mas CONTINUE preenchendo "dataEmissaoDDMMAAHHMMSS" normalmente se a data estiver legível: a ausência do número impresso NÃO reduz a confiança, porque o sistema lê o número pelo QR. Use confianca "baixa" apenas quando a imagem não for claramente um ticket #1Park, ou quando a DATA (quando presente) estiver ilegível/borrada.`;
 
 function lerImagemBase64(caminho) {
   const ext = path.extname(caminho).toLowerCase();
@@ -357,7 +358,19 @@ async function lerTicket(origem) {
     const ticket = (extraido.ticket || '').trim();
     const dataEmissaoIso = paraIso(extraido.dataEmissaoDDMMAAHHMMSS);
     const confiancaAlta = extraido.confianca === 'alta';
-    const ticketValido = REGEX_TICKET.test(ticket);
+
+    // Número não saiu no texto (impressão falhou, ou o ticket novo só traz o
+    // número no QR)? Lê pelo QR da MESMA foto — leitura exata, de máquina. A
+    // DATA continua vindo do texto; a confiança do modelo segue exigida (ele
+    // precisa ter lido a data e visto que é um ticket). Só tenta quando há um
+    // ticket na foto, para não gastar decodificação numa foto de carro/pessoa.
+    let ticketFinal = ticket;
+    let origemNumero = 'texto';
+    let ticketValido = REGEX_TICKET.test(ticket);
+    if (!ticketValido && extraido.temTicket !== false) {
+      const numeroQr = await numeroPeloQr(imagem.dados);
+      if (numeroQr) { ticketFinal = numeroQr; ticketValido = true; origemNumero = 'qr'; }
+    }
 
     if (!confiancaAlta || !ticketValido || !dataEmissaoIso) {
       // "Não há ticket nesta foto" e "o ticket está ilegível" pedem respostas
@@ -395,11 +408,12 @@ async function lerTicket(origem) {
     // PARA CONFERIR NO SITE, que é verificação de verdade — ver
     // processar-mensagem.js. Trocamos um palpite sobre o formato do número por
     // uma pergunta à fonte que sabe a resposta.
-    const conferencia = conferirTicketComData(ticket, extraido.dataEmissaoDDMMAAHHMMSS);
+    const conferencia = conferirTicketComData(ticketFinal, extraido.dataEmissaoDDMMAAHHMMSS);
 
     return {
       status: 'ocr_ok',
-      ticket,
+      ticket: ticketFinal,
+      origemNumero, // 'texto' (lido no papel) ou 'qr' (lido do QR)
       dataEmissaoIso,
       // Placa impressa no próprio ticket (os tickets novos trazem). Passa pelo
       // mesmo extrairPlaca dos outros caminhos: o que não for placa válida vira
