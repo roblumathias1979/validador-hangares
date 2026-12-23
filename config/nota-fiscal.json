@@ -1,6 +1,6 @@
 {
   "_comentario": "Emissão de NFS-e pelo grupo de notas. Login no .env: NFSE_USUARIO e NFSE_SENHA. Com emissaoLigada=false o bot preenche o site até a revisão e NÃO clica em Emitir.",
-  "emissaoLigada": false,
+  "emissaoLigada": true,
   "grupoWhatsappId": "120363421660453063@g.us",
   "aprovadores": [],
   "cnpj": "32.202.783/0005-06",
