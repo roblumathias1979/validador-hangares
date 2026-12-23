@@ -552,6 +552,12 @@ function interpretarPedidoCotaDisponivel(texto) {
     && /\b(disponivel|disponiveis|restam|restante|restantes|resta|sobra|sobram|saldo|quantas|quantos|quanto|quantidade|qtd|qtde)\b/.test(t);
 }
 
+// Abertura do pedido "consultar ticket", com as variações que as pessoas escrevem:
+// "quero consultar ticket", "consulta de ticket", "bot, consultar tickets"...
+// Exige o verbo logo no começo (só com palavras de cortesia antes) para frase
+// solta que cita "ticket" não virar comando.
+const REGEX_VERBO_CONSULTA_TICKET = /^(?:(?:bot|oi|ola|por favor|favor|quero|queria|gostaria de|preciso|preciso de|pode|poderia|vamos)[\s,]+)*(?:consultar|consulta|consulte|conferir|confere|confira|verificar|verifica|verifique)\s+(?:(?:de|do|da|o|esse|este|um)\s+)?tickets?\b/;
+
 /**
  * "consultar ticket 011912031001" — consulta AO VIVO no ValidPark se o ticket já
  * foi validado. Devolve `{ ticket }` (12 dígitos) ou null. Exige o verbo de
@@ -561,7 +567,7 @@ function interpretarPedidoCotaDisponivel(texto) {
 function interpretarConsultaTicket(texto) {
   const t = normalizar(String(texto || '').trim());
   if (!t || t.length > 120) return null;
-  if (!/^(consultar|consulta|consulte|conferir|confere|confira|verificar|verifica|verifique)\s+(o\s+|esse\s+|este\s+|um\s+)?ticket\b/.test(t)) return null;
+  if (!REGEX_VERBO_CONSULTA_TICKET.test(t)) return null;
   const m = t.match(/(?<!\d)(\d{12})(?!\d)/);
   return m ? { ticket: m[1] } : null;
 }
@@ -574,7 +580,7 @@ function interpretarConsultaTicket(texto) {
 function interpretarPedidoConsultaTicketFoto(texto) {
   const t = normalizar(String(texto || '').trim());
   if (!t || t.length > 80) return false;
-  if (!/^(consultar|consulta|consulte|conferir|confere|confira|verificar|verifica|verifique)\s+(o\s+|esse\s+|este\s+|um\s+)?ticket\b/.test(t)) return false;
+  if (!REGEX_VERBO_CONSULTA_TICKET.test(t)) return false;
   return !/(?<!\d)\d{12}(?!\d)/.test(t);
 }
 

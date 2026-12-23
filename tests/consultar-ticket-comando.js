@@ -85,6 +85,15 @@ const conferir = (nome, ok, detalhe) => { if (ok) return console.log(`  ok   ${n
   conferir('lê a foto e consulta o número lido', r.status === 'consulta_ticket' && r.ticket === '011912031010' && consultas.length === 1 && consultas[0].ticket === '011912031010', `${r.status} ${JSON.stringify(consultas)}`);
   conferir('o pedido foi consumido: outra foto é ticket normal (não consulta)', (await processar(msgFoto(GRUPO_AIBM), {})).status !== 'consulta_ticket');
 
+  console.log('\nVariações da frase também pedem a foto');
+  const w = require(path.join(RAIZ, 'scripts', 'lib', 'whatsapp.js'));
+  for (const frase of ['quero consultar ticket', 'consultar tickets', 'consulta de ticket', 'bot, consultar ticket', 'Consultar Ticket!']) {
+    conferir(`"${frase}" pede a foto`, w.interpretarPedidoConsultaTicketFoto(frase) === true);
+  }
+  for (const frase of ['vou consultar ticket depois', 'o ticket é muito caro', 'consultar ticket 011912031001']) {
+    conferir(`"${frase}" não pede a foto`, w.interpretarPedidoConsultaTicketFoto(frase) === false);
+  }
+
   console.log('\nPor FOTO com a legenda "consultar ticket"');
   consultas.length = 0; ticketNaFoto = '011912031011';
   r = await processar(msgFoto(GRUPO_AIBM, 'consultar ticket'), {});
