@@ -180,9 +180,10 @@ const COMANDOS = [
   {
     categoria: 'patios', titulo: 'Consultar ticket', chaves: ['consultar ticket', 'ticket', 'validado'],
     descricao: 'o ticket já foi validado?',
-    exemplos: ['consultar ticket 011912031001 aibm', 'consultar ticket 011912031001'],
-    parsers: ['interpretarConsultaTicket'], reconhece: (t, w) => w.interpretarConsultaTicket(t) !== null,
-    detalhe: 'Não valida nem gasta cota. Com o *nome do pátio* (ex.: _consultar ticket 011912031001 aibm_) consulta ao vivo no ValidPark — enxerga até o que foi validado à mão no balcão — e soma o histórico do bot em todos os pátios. Sem o pátio, só o histórico. Nos grupos dos pátios o comando também funciona, sem precisar dizer o pátio.',
+    exemplos: ['consultar ticket 011912031001 aibm', 'consultar ticket 011912031001', 'consultar ticket'],
+    parsers: ['interpretarConsultaTicket', 'interpretarPedidoConsultaTicketFoto'],
+    reconhece: (t, w) => w.interpretarConsultaTicket(t) !== null || w.interpretarPedidoConsultaTicketFoto(t),
+    detalhe: 'Pode ser pela *foto*: escreva *consultar ticket* (com o pátio, se quiser a consulta ao vivo: _consultar ticket aibm_) e mande a foto do ticket em seguida — ou mande a foto já com a legenda *consultar ticket*. O bot lê o número e responde. Não valida nem gasta cota. Com o *nome do pátio* (ex.: _consultar ticket 011912031001 aibm_) consulta ao vivo no ValidPark — enxerga até o que foi validado à mão no balcão — e soma o histórico do bot em todos os pátios. Sem o pátio, só o histórico. Nos grupos dos pátios o comando também funciona, sem precisar dizer o pátio.',
   },
   {
     categoria: 'grupos', titulo: 'Identificação do ticket', chaves: ['identificacao', 'identificar'],

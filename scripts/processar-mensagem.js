@@ -32,7 +32,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env'), override: t
 const { carregarConfig, buscarHangarPorGrupo } = require('./lib/hangar');
 const { comTrava, comTravaAsync, lerJson, salvarAtomico } = require('./lib/trava-arquivo');
 const { destinosAdmin } = require('./lib/admins');
-const { interpretarMensagem, extrairPlaca, interpretarEscolhaPatio, interpretarComandoContingencia, interpretarComandoFaturamento, interpretarComandoAntifraude, interpretarConsultaAntifraude, interpretarConsultaTicket, interpretarComandoFotosPatio, interpretarPedidoPendencias, interpretarPedidoAjuda, interpretarHorario, interpretarComandoAgendar, interpretarPedidoAgendamentos, interpretarResposta, interpretarComandoCriarPatio, interpretarComandoAdicionarCota, interpretarPedidoRelatorioCota, formatarTelefone, interpretarPedidoCotaDisponivel, interpretarComandoBroadcast, interpretarPedidoDiagnostico, interpretarPedidoRecargaAnthropic, interpretarPedidoConserto, interpretarPedidoReiniciar, interpretarPedidoAtualizar, interpretarCreditoAws, interpretarPedidoInvestigar, interpretarPedidoMovimentacao, normalizar } = require('./lib/whatsapp');
+const { interpretarMensagem, extrairPlaca, interpretarEscolhaPatio, interpretarComandoContingencia, interpretarComandoFaturamento, interpretarComandoAntifraude, interpretarConsultaAntifraude, interpretarConsultaTicket, interpretarPedidoConsultaTicketFoto, interpretarComandoFotosPatio, interpretarPedidoPendencias, interpretarPedidoAjuda, interpretarHorario, interpretarComandoAgendar, interpretarPedidoAgendamentos, interpretarResposta, interpretarComandoCriarPatio, interpretarComandoAdicionarCota, interpretarPedidoRelatorioCota, formatarTelefone, interpretarPedidoCotaDisponivel, interpretarComandoBroadcast, interpretarPedidoDiagnostico, interpretarPedidoRecargaAnthropic, interpretarPedidoConserto, interpretarPedidoReiniciar, interpretarPedidoAtualizar, interpretarCreditoAws, interpretarPedidoInvestigar, interpretarPedidoMovimentacao, normalizar } = require('./lib/whatsapp');
 // O cliente da Evolution vive em lib/evolution.js: o painel também precisa
 // mandar mensagem, e duas cópias do mesmo cliente divergiriam — inclusive no
 // `Connection: close`, que existe por um bug real de socket reaproveitado.
@@ -742,9 +742,8 @@ async function conduzir(body, { aoReceber } = {}) {
   //
   // Vem antes do pátio e das pendências: é pergunta, não resposta, e tratá-la
   // como um "sim" solto seria gastar cota por causa de uma dúvida.
-  if (msg.tipo === 'texto' && msg.consultaTicket) {
-    return responderConsultaTicket(msg.consultaTicket.ticket, hangar, { hangarId: hangar.id, grupoId: msg.grupoId });
-  }
+  const consultaTicket = await tratarConsultaTicket(msg, hangar, carregarConfig(), aoReceber);
+  if (consultaTicket) return consultaTicket;
   if (msg.tipo === 'texto' && msg.consultaValidacao) {
     const termo = msg.consultaValidacao.termo;
     if (!termo) {
@@ -3226,6 +3225,81 @@ function responderConsultaTicket(ticket, hangar, base) {
   };
 }
 
+/**
+ * "consultar ticket" por FOTO. Três jeitos, todos só de leitura (não validam, não
+ * gastam cota nem "queimam" a foto):
+ *  - texto com o número: `consultar ticket 0119...` (ver responderConsultaTicket);
+ *  - foto com a legenda "consultar ticket";
+ *  - texto "consultar ticket" e, em seguida, a foto (pedido aberto por alguns minutos).
+ * Devolve null quando a mensagem não é deste assunto, para o fluxo normal seguir.
+ */
+async function tratarConsultaTicket(msg, hangar, config, aoReceber) {
+  const base = hangar ? { hangarId: hangar.id, grupoId: msg.grupoId } : { grupoId: msg.grupoId };
+  const pend = pendencias.buscar(msg.grupoId, msg.remetenteId);
+  const emEspera = Boolean(pend && pend.tipo === 'consultar_ticket_foto');
+  const pateo = (texto) => hangar || (texto ? acharHangarNoTexto(config, texto) : null);
+
+  if (msg.tipo === 'texto') {
+    if (msg.consultaTicket) {
+      if (emEspera) pendencias.consumir(msg.grupoId, msg.remetenteId);
+      return responderConsultaTicket(msg.consultaTicket.ticket, pateo(msg.texto), base);
+    }
+    if (interpretarPedidoConsultaTicketFoto(msg.texto)) {
+      // Não atropela um pedido de validação em aberto: registrar trocaria a pendência.
+      if (pend && !emEspera) {
+        return {
+          status: 'consulta_ticket_pedir_foto', ...base,
+          mensagemWhatsapp: 'Você tem outro pedido em aberto. Para só consultar um ticket, mande a *foto* dele com a legenda *consultar ticket* '
+            + '(ou escreva *consultar ticket* e o número de 12 dígitos).',
+          notificarAdmin: false, responder: true, etapa: 'consulta_ticket',
+        };
+      }
+      const alvo = pateo(msg.texto);
+      pendencias.registrar(msg.grupoId, msg.remetenteId, { tipo: 'consultar_ticket_foto', hangarId: alvo ? alvo.id : null });
+      return {
+        status: 'consulta_ticket_pedir_foto', ...base,
+        mensagemWhatsapp: `📷 Mande agora a *foto do ticket* que eu confiro se já foi validado.${hangar || alvo ? '' : '\n_Se quiser a consulta ao vivo no ValidPark, diga também o pátio (ex.: consultar ticket aibm)._'}\n`
+          + `⏱️ Pedido aberto por ${pendencias.VALIDADE_MS / 60000} minutos.`,
+        notificarAdmin: false, responder: true, etapa: 'consulta_ticket',
+      };
+    }
+    // Qualquer outra conversa encerra a espera: a pessoa mudou de assunto.
+    if (emEspera) pendencias.consumir(msg.grupoId, msg.remetenteId);
+    return null;
+  }
+
+  if (msg.tipo !== 'imagem') return null;
+  const comLegenda = interpretarPedidoConsultaTicketFoto(msg.legenda) || Boolean(interpretarConsultaTicket(msg.legenda));
+  if (!emEspera && !comLegenda) return null;
+
+  const numeroNaLegenda = interpretarConsultaTicket(msg.legenda);
+  if (emEspera) pendencias.consumir(msg.grupoId, msg.remetenteId);
+  const alvo = pateo(msg.legenda) || (emEspera && pend.hangarId ? config.hangares.find((h) => h.id === pend.hangarId) : null) || null;
+  if (numeroNaLegenda) return responderConsultaTicket(numeroNaLegenda.ticket, alvo, base);
+
+  if (aoReceber) {
+    try { await aoReceber(msg.grupoId, '🔎 Recebi a foto, lendo o ticket...'); } catch (e) { /* aviso é conforto */ }
+  }
+  let ocr;
+  try {
+    const imagem = await baixarImagemBase64(msg.messageId);
+    ocr = await lerTicket({ base64: imagem.base64, mediaType: imagem.mediaType });
+  } catch (erro) {
+    return {
+      status: 'consulta_ticket_erro', ...base, mensagem: erro.message,
+      mensagemWhatsapp: '⚠️ Não consegui ler essa foto agora. Tente de novo em alguns minutos, ou escreva *consultar ticket* e o número.',
+      notificarAdmin: true, responder: true, etapa: 'consulta_ticket',
+    };
+  }
+  if (ocr.status !== 'ocr_ok') {
+    return {
+      status: ocr.status, ...base, mensagem: ocr.mensagem,
+      mensagemWhatsapp: ocr.mensagemWhatsapp, notificarAdmin: ocr.notificarAdmin === true, responder: true, etapa: 'consulta_ticket',
+    };
+  }
+  return responderConsultaTicket(ocr.ticket, alvo, base);
+}
+
 async function responderNoGrupoAdmin(msg, aoReceber) {
   const config = carregarConfig();
 
@@ -3261,9 +3335,8 @@ async function responderNoGrupoAdmin(msg, aoReceber) {
   if (cmdAjuda) return cmdAjuda;
   const cmdAgendar = responderAgendar(msg);
   if (cmdAgendar) return cmdAgendar;
-  if (msg.tipo === 'texto' && msg.consultaTicket) {
-    return responderConsultaTicket(msg.consultaTicket.ticket, acharHangarNoTexto(config, msg.texto), { grupoId: msg.grupoId });
-  }
+  const cmdConsultaTicket = await tratarConsultaTicket(msg, null, config, aoReceber);
+  if (cmdConsultaTicket) return cmdConsultaTicket;
   const cmdFat = responderComandoFaturamento(msg, config);
   if (cmdFat) return cmdFat;
   const cmdAnti = responderComandoAntifraude(msg, config);

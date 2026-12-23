@@ -567,6 +567,18 @@ function interpretarConsultaTicket(texto) {
 }
 
 /**
+ * "consultar ticket" SEM o número: a pessoa vai mandar a FOTO do ticket (na mesma
+ * mensagem, como legenda, ou logo depois). Verdadeiro só para o verbo + "ticket"
+ * sem número de 12 dígitos — com o número vale `interpretarConsultaTicket`.
+ */
+function interpretarPedidoConsultaTicketFoto(texto) {
+  const t = normalizar(String(texto || '').trim());
+  if (!t || t.length > 80) return false;
+  if (!/^(consultar|consulta|consulte|conferir|confere|confira|verificar|verifica|verifique)\s+(o\s+|esse\s+|este\s+|um\s+)?ticket\b/.test(t)) return false;
+  return !/(?<!\d)\d{12}(?!\d)/.test(t);
+}
+
+/**
  * Devolve `{ termo }` quando a mensagem pergunta se algo foi validado, e null
  * quando não é essa a pergunta. `termo` vazio significa que a pessoa perguntou
  * sem dizer de quem — quem chama decide o que fazer com isso.
@@ -781,4 +793,4 @@ function interpretarMensagem(body) {
   };
 }
 
-module.exports = { interpretarMensagem, extrairPlaca, ehGrupo, interpretarResposta, ehPedidoDeStatus, interpretarPedidoPatio, interpretarEscolhaPatio, interpretarConsultaValidacao, interpretarConsultaTicket, interpretarComandoIdentificacao, interpretarComandoContingencia, interpretarComandoFaturamento, interpretarComandoAntifraude, interpretarConsultaAntifraude, interpretarComandoFotosPatio, interpretarPedidoPendencias, interpretarPedidoAjuda, interpretarHorario, interpretarComandoAgendar, interpretarPedidoAgendamentos, interpretarComandoCriarPatio, interpretarComandoAdicionarCota, interpretarPedidoRelatorioCota, formatarTelefone, interpretarPedidoCotaDisponivel, interpretarComandoBroadcast, interpretarPedidoDiagnostico, interpretarPedidoRecargaAnthropic, interpretarPedidoConserto, interpretarPedidoReiniciar, interpretarPedidoAtualizar, interpretarCreditoAws, interpretarPedidoInvestigar, interpretarPedidoMovimentacao, normalizar };
+module.exports = { interpretarMensagem, extrairPlaca, ehGrupo, interpretarResposta, ehPedidoDeStatus, interpretarPedidoPatio, interpretarEscolhaPatio, interpretarConsultaValidacao, interpretarConsultaTicket, interpretarPedidoConsultaTicketFoto, interpretarComandoIdentificacao, interpretarComandoContingencia, interpretarComandoFaturamento, interpretarComandoAntifraude, interpretarConsultaAntifraude, interpretarComandoFotosPatio, interpretarPedidoPendencias, interpretarPedidoAjuda, interpretarHorario, interpretarComandoAgendar, interpretarPedidoAgendamentos, interpretarComandoCriarPatio, interpretarComandoAdicionarCota, interpretarPedidoRelatorioCota, formatarTelefone, interpretarPedidoCotaDisponivel, interpretarComandoBroadcast, interpretarPedidoDiagnostico, interpretarPedidoRecargaAnthropic, interpretarPedidoConserto, interpretarPedidoReiniciar, interpretarPedidoAtualizar, interpretarCreditoAws, interpretarPedidoInvestigar, interpretarPedidoMovimentacao, normalizar };

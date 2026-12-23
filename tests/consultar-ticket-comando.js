@@ -35,9 +35,19 @@ child.execFileSync = (_cmd, args) => {
   throw new Error(`script inesperado: ${arquivo}`);
 };
 
+let ticketNaFoto = '011912031010';
+let statusOcr = 'ocr_ok';
+let ocrChamado = 0;
+const ocr = require(path.join(RAIZ, 'scripts', 'ocr-ticket.js'));
+ocr.lerTicket = async () => { ocrChamado += 1; return statusOcr === 'ocr_ok' ? { status: 'ocr_ok', ticket: ticketNaFoto, dataEmissaoIso: new Date().toISOString() } : { status: statusOcr, mensagemWhatsapp: 'não li' }; };
+const http = require('http');
+http.request = (_o, cb) => { const r = new (require('stream').PassThrough)(); r.statusCode = 200; process.nextTick(() => { cb(r); r.end(JSON.stringify({ base64: Buffer.from(`f${Math.random()}`).toString('base64'), mimetype: 'image/jpeg' })); }); return { on() { return this; }, write() {}, end() {}, setTimeout() {}, destroy() {} }; };
+
 const registro = require(path.join(RAIZ, 'scripts', 'lib', 'registro.js'));
 const { processar } = require(path.join(RAIZ, 'scripts', 'processar-mensagem.js'));
 const msgTexto = (grupo, t) => ({ data: { key: { remoteJid: grupo, fromMe: false, id: `T${Math.random()}`, participant: PESSOA }, pushName: 'Rodrigo', message: { conversation: t } } });
+
+const msgFoto = (grupo, legenda = '') => ({ data: { key: { remoteJid: grupo, fromMe: false, id: `F${Math.random()}`, participant: PESSOA }, pushName: 'Rodrigo', message: { imageMessage: { caption: legenda, mimetype: 'image/jpeg' } } } });
 
 let falhas = 0;
 const conferir = (nome, ok, detalhe) => { if (ok) return console.log(`  ok   ${nome}`); falhas += 1; console.log(`  FALHA ${nome}${detalhe ? ` — ${detalhe}` : ''}`); };
@@ -65,6 +75,40 @@ const conferir = (nome, ok, detalhe) => { if (ok) return console.log(`  ok   ${n
   r = await processar(msgTexto(ADM, 'consultar ticket 011912031004 aibm'), {});
   conferir('consultou o AIBM', consultas.length === 1 && consultas[0].hangar === 'aibm', JSON.stringify(consultas));
   conferir('traz a resposta do site', /tolerância gratuita/.test(r.mensagemWhatsapp), r.mensagemWhatsapp);
+
+  console.log('\nPor FOTO: "consultar ticket" e depois a foto');
+  siteFora = false; consultas.length = 0;
+  respostaSite = { status: 'consulta_ok', jaValidado: true, mensagemWhatsapp: '✅ Ticket já validado.' };
+  r = await processar(msgTexto(GRUPO_AIBM, 'consultar ticket'), {});
+  conferir('pede a foto', r.status === 'consulta_ticket_pedir_foto' && /foto do ticket/.test(r.mensagemWhatsapp), r.status);
+  r = await processar(msgFoto(GRUPO_AIBM), {});
+  conferir('lê a foto e consulta o número lido', r.status === 'consulta_ticket' && r.ticket === '011912031010' && consultas.length === 1 && consultas[0].ticket === '011912031010', `${r.status} ${JSON.stringify(consultas)}`);
+  conferir('o pedido foi consumido: outra foto é ticket normal (não consulta)', (await processar(msgFoto(GRUPO_AIBM), {})).status !== 'consulta_ticket');
+
+  console.log('\nPor FOTO com a legenda "consultar ticket"');
+  consultas.length = 0; ticketNaFoto = '011912031011';
+  r = await processar(msgFoto(GRUPO_AIBM, 'consultar ticket'), {});
+  conferir('consulta direto', r.status === 'consulta_ticket' && r.ticket === '011912031011', r.status);
+
+  console.log('\nAdministração: texto com pátio, depois a foto');
+  consultas.length = 0; ticketNaFoto = '011912031012';
+  await processar(msgTexto(ADM, 'consultar ticket aibm'), {});
+  r = await processar(msgFoto(ADM), {});
+  conferir('consulta ao vivo no AIBM com o número da foto', r.status === 'consulta_ticket' && consultas.length === 1 && consultas[0].hangar === 'aibm' && consultas[0].ticket === '011912031012', `${r.status} ${JSON.stringify(consultas)}`);
+
+  console.log('\nFoto ilegível');
+  statusOcr = 'ocr_confianca_baixa';
+  r = await processar(msgFoto(GRUPO_AIBM, 'consultar ticket'), {});
+  conferir('repassa o pedido de nova foto, sem consultar', r.status === 'ocr_confianca_baixa' && /não li/.test(r.mensagemWhatsapp), r.status);
+  statusOcr = 'ocr_ok';
+
+  console.log('\nNão atropela pedido de validação em aberto');
+  const pendencias = require(path.join(RAIZ, 'scripts', 'lib', 'pendencias.js'));
+  pendencias.registrar(GRUPO_AIBM, PESSOA, { ticket: '011912031099', placa: null, placaEhGenerica: true, dataEmissaoIso: new Date().toISOString(), hangarId: 'aibm', tipo: 'foto_local' });
+  r = await processar(msgTexto(GRUPO_AIBM, 'consultar ticket'), {});
+  conferir('orienta a usar legenda', r.status === 'consulta_ticket_pedir_foto' && /outro pedido em aberto/.test(r.mensagemWhatsapp), r.status);
+  conferir('a pendência original continua', pendencias.buscar(GRUPO_AIBM, PESSOA).tipo === 'foto_local');
+  pendencias.descartar(GRUPO_AIBM, PESSOA);
 
   console.log('\nSite fora do ar: não quebra');
   siteFora = true;
