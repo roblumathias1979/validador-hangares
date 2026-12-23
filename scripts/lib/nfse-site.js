@@ -101,14 +101,12 @@ async function emitirNota(pedido, config, { emitir = false, aoClicar = () => {} 
 
     aoClicar();
     await page.locator('#btnProsseguir').click();
-    // Tela pós-emissão ainda não vista: procura o link do PDF.
+    // Na tela de sucesso, o link do PDF traz a chave da nota. O download em si
+    // pede "Sou humano" (CAPTCHA), então o robô não baixa: quem baixa é uma pessoa.
     const link = page.locator('a[href*="/Notas/Download/DANFSe/"]').first();
     await link.waitFor({ state: 'attached', timeout: 60000 });
-    const href = await link.getAttribute('href');
-    const resposta = await page.context().request.get(new URL(href, BASE).toString());
-    const pdf = await resposta.body();
-    if (pdf.subarray(0, 4).toString() !== '%PDF') throw new Error('O arquivo baixado não é um PDF.');
-    return { emitida: true, nomeNoSite, chave: href.split('/').pop(), pdf };
+    const chave = (await link.getAttribute('href')).split('/').pop();
+    return { emitida: true, nomeNoSite, chave };
   } finally {
     await navegador.close();
   }

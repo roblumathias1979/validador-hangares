@@ -1,4 +1,4 @@
-// Conversa do grupo de notas: pedido -> resumo -> SIM de um aprovador -> emissão -> PDF.
+// Conversa do grupo de notas: pedido -> resumo -> SIM de um aprovador -> emissão -> chave da nota.
 const fs = require('fs');
 const path = require('path');
 const pendencias = require('./pendencias');
@@ -42,7 +42,6 @@ async function conduzirNota(msg, deps = {}) {
   const registro = deps.registro || registroEm(path.join(RAIZ, 'data', 'notas-emitidas.jsonl'));
   const pend = deps.pendencias || pendencias;
   const emitirNota = deps.emitirNota || require('./nfse-site').emitirNota;
-  const enviarDocumento = deps.enviarDocumento || require('./evolution').enviarDocumento;
   const responder = (status, mensagemWhatsapp) => ({
     status, grupoId: msg.grupoId, mensagemWhatsapp, responder: Boolean(mensagemWhatsapp), notificarAdmin: false, etapa: 'nota_fiscal',
   });
@@ -109,12 +108,8 @@ async function conduzirNota(msg, deps = {}) {
     });
     if (!r.emitida) return responder('nota_teste', `Modo de teste: preenchi a nota de ${pedido.nome} até a revisão. *Não foi emitida.*`);
     registro.anotar(chave, 'emitida', { chaveNfse: r.chave });
-    try {
-      await enviarDocumento(msg.grupoId, r.pdf.toString('base64'), { nomeArquivo: `NFSe-${r.chave}.pdf` });
-    } catch (e) {
-      return responder('nota_sem_pdf', `Nota emitida, mas o PDF não foi enviado. Baixe no Emissor Nacional (chave ${r.chave}).`);
-    }
-    return responder('nota_emitida', `Nota de ${pedido.nome} emitida.`);
+    return responder('nota_emitida', `✅ Nota de ${pedido.nome} emitida (R$ ${pedido.total.toFixed(2).replace('.', ',')}).\nChave: ${r.chave}\nConsultar: https://www.nfse.gov.br/ConsultaPublica (informe a chave)\n`
+      + 'PDF: no Emissor Nacional, em NFS-e Emitidas, use *Download DANFSe* (o site pede "Sou humano").');
   } catch (erro) {
     if (clicou) registro.anotar(chave, 'incerta', { erro: erro.message });
     return {

@@ -18,13 +18,10 @@ PLACA: ABC1D23`;
 function mundo(emitirNota) {
   let aberta = null;
   const linhas = [];
-  const enviados = [];
   return {
-    enviados,
     deps: {
       config,
       emitirNota,
-      enviarDocumento: async (...a) => enviados.push(a),
       pendencias: { buscar: () => aberta, registrar: (g, r, d) => { aberta = d; }, consumir: () => { const x = aberta; aberta = null; return x; } },
       registro: { ultimo: (c) => linhas.filter((l) => l.chave === c).pop() || null, anotar: (chave, situacao) => linhas.push({ chave, situacao }) },
     },
@@ -34,13 +31,12 @@ const msg = (texto, resposta = null, tel = '5511900000001') => ({ tipo: 'texto',
 
 (async () => {
   let chamadas = 0;
-  const ok = mundo(async (p, c, o) => { chamadas += 1; o.aoClicar(); return { emitida: true, chave: 'X1', pdf: Buffer.from('%PDF') }; });
+  const ok = mundo(async (p, c, o) => { chamadas += 1; o.aoClicar(); return { emitida: true, chave: 'X1' }; });
   const passo = async (m) => (await conduzirNota(m, ok.deps)).status;
   assert.strictEqual(await passo(msg(pedido)), 'nota_aguardando_sim');
   assert.strictEqual(await passo(msg('sim', 'sim', '5511999999999')), 'nota_sem_permissao');
   assert.strictEqual(chamadas, 0);
   assert.strictEqual(await passo(msg('sim', 'sim')), 'nota_emitida');
-  assert.strictEqual(ok.enviados.length, 1);
   assert.strictEqual(await passo(msg(pedido)), 'nota_repetida');
   assert.strictEqual(await passo(msg('sim', 'sim')), 'nota_ignorada');
   assert.strictEqual(chamadas, 1);
