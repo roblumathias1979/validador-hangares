@@ -53,7 +53,7 @@ function responderConsulta(termo, registros) {
   const linhas = achadas.slice(-10).reverse().map((n) => `• ${n.nome || n.documento} - R$ ${reais(n.total)} - `
     + `${n.unidadeNome} (${diaMes(n.checkin)} a ${diaMes(n.checkout)})\n  `
     + (n.situacao === 'emitida'
-      ? `✅ emitida em ${diaMes(n.quando)}${n.chaveNfse ? `\n  ${linkConsulta(n.chaveNfse)}` : ''}`
+      ? `✅ emitida em ${new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(new Date(n.quando))}${n.chaveNfse ? `\n  ${linkConsulta(n.chaveNfse)}` : ''}`
       : '⚠️ sem confirmação, confira no Emissor Nacional'));
   const corte = achadas.length > 10 ? ` (últimas 10 de ${achadas.length})` : '';
   return `*Notas deste grupo*${corte}:\n${linhas.join('\n')}`;

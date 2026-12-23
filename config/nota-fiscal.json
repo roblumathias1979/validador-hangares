@@ -2,7 +2,7 @@
   "_comentario": "Emissão de NFS-e pelo grupo de notas. Login no .env: NFSE_USUARIO e NFSE_SENHA. Com emissaoLigada=false o bot preenche o site até a revisão e NÃO clica em Emitir.",
   "emissaoLigada": true,
   "grupoWhatsappId": "120363421660453063@g.us",
-  "aprovadores": [],
+  "aprovadores": ["553588753784", "5535988753784", "553597032451", "5535997032451", "553584351115", "5535984351115"],
   "cnpj": "32.202.783/0005-06",
   "codigoServico": "11.01.01",
   "municipio": "Poços de Caldas",
