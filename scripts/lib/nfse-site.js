@@ -59,7 +59,10 @@ async function preencher(page, pedido, config) {
   }
 
   await page.evaluate((v) => window.jQuery('#SimplesNacional_RegimeApuracaoTributosSN').val(v).trigger('change'), config.regimeApuracaoSN);
-  await marcar(page, 'EhCompraGovernamental', '0');
+  // Com IBS/CBS = Não o site deixa esta pergunta desativada (e não a exige).
+  if (await page.locator('input[name="EhCompraGovernamental"][value="0"]').isEnabled()) {
+    await marcar(page, 'EhCompraGovernamental', '0');
+  }
   await marcar(page, 'Tomador.LocalDomicilio', '1');
   await page.locator('#Tomador_Inscricao').fill(pedido.documento);
   await page.locator('#btn_Tomador_Inscricao_pesquisar').click();
