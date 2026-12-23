@@ -108,7 +108,7 @@ async function conduzirNota(msg, deps = {}) {
     });
     if (!r.emitida) return responder('nota_teste', `Modo de teste: preenchi a nota de ${pedido.nome} até a revisão. *Não foi emitida.*`);
     registro.anotar(chave, 'emitida', { chaveNfse: r.chave });
-    return responder('nota_emitida', `✅ Nota de ${pedido.nome} emitida (R$ ${pedido.total.toFixed(2).replace('.', ',')}).\nChave: ${r.chave}\nConsultar: https://www.nfse.gov.br/ConsultaPublica (informe a chave)\n`
+    return responder('nota_emitida', `✅ Nota de ${pedido.nome} emitida (R$ ${pedido.total.toFixed(2).replace('.', ',')}).\nChave: ${r.chave}\nConsultar: https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${r.chave}\n`
       + 'PDF: no Emissor Nacional, em NFS-e Emitidas, use *Download DANFSe* (o site pede "Sou humano").');
   } catch (erro) {
     if (clicou) registro.anotar(chave, 'incerta', { erro: erro.message });
