@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const pendencias = require('./pendencias');
-const { ehPedidoDeNota, lerPedidoNota, montarResumo } = require('./pedido-nota');
+const { ehPedidoDeNota, conferirCampos, extrairCampos, montarResumo, ROTULOS } = require('./pedido-nota');
 
 const RAIZ = path.join(__dirname, '..', '..');
 const CHAVE_PENDENCIA = 'nota'; // um pedido por vez no grupo, para o SIM não ter dúvida
@@ -50,15 +50,43 @@ async function conduzirNota(msg, deps = {}) {
   if (msg.tipo !== 'texto') return responder('nota_ignorada', null);
   const aberta = pend.buscar(msg.grupoId, CHAVE_PENDENCIA);
 
-  if (ehPedidoDeNota(msg.texto)) {
-    if (aberta) return responder('nota_ocupado', `Ainda há um pedido aguardando resposta (${aberta.pedido.nome}). Responda SIM ou NÃO e mande este de novo.`);
-    const lido = lerPedidoNota(msg.texto);
-    if (!lido.ok) return responder('nota_incompleta', `Não dá para emitir ainda:\n- ${lido.problemas.join('\n- ')}`);
+  // Confere os campos: se faltar algo, pergunta um de cada vez; completo, mostra o resumo.
+  const avaliar = (campos, autor) => {
+    const lido = conferirCampos(campos);
+    if (!lido.ok) {
+      const campo = lido.comProblema[0];
+      pend.registrar(msg.grupoId, CHAVE_PENDENCIA, { tipo: 'completar_nota', campos, campo, autor });
+      const restam = new Set(lido.comProblema).size - 1;
+      return responder('nota_incompleta', `${lido.problemas[0]}\nResponda só com: *${ROTULOS[campo]}*`
+        + `${restam ? ` (depois faltam mais ${restam})` : ''}\nPara desistir, responda NÃO.`);
+    }
     if (bloqueia(registro.ultimo(chaveDoPedido(lido.pedido)))) {
+      pend.consumir(msg.grupoId, CHAVE_PENDENCIA);
       return responder('nota_repetida', 'Este pedido já foi emitido (ou a emissão ficou sem confirmação). Confira no Emissor Nacional antes de pedir de novo.');
     }
     pend.registrar(msg.grupoId, CHAVE_PENDENCIA, { tipo: 'emitir_nota', pedido: lido.pedido });
     return responder('nota_aguardando_sim', `${montarResumo(lido.pedido)}\nEmitente: ${config.cnpj}`);
+  };
+  const completando = aberta && aberta.tipo === 'completar_nota';
+
+  if (ehPedidoDeNota(msg.texto)) {
+    if (aberta && !completando) return responder('nota_ocupado', `Ainda há um pedido aguardando resposta (${aberta.pedido.nome}). Responda SIM ou NÃO e mande este de novo.`);
+    return avaliar(extrairCampos(msg.texto), msg.remetenteId);
+  }
+
+  if (completando) {
+    const informados = extrairCampos(msg.texto);
+    const temRotulo = Object.keys(informados).length > 0;
+    // Resposta solta só vale de quem fez o pedido; com rótulo ("CEP: ...") vale de qualquer um.
+    if (!temRotulo && msg.remetenteId !== aberta.autor) return responder('nota_ignorada', null);
+    if (msg.resposta === 'nao') {
+      pend.consumir(msg.grupoId, CHAVE_PENDENCIA);
+      return responder('nota_cancelada', 'Pedido cancelado. Nada foi emitido.');
+    }
+    // Um SIM antes da hora não vira valor de campo.
+    if (!temRotulo && msg.resposta === 'sim') return responder('nota_incompleta', `Ainda falta: *${ROTULOS[aberta.campo]}*.`);
+    const novos = temRotulo ? informados : { [aberta.campo]: String(msg.texto).trim() };
+    return avaliar({ ...aberta.campos, ...novos }, aberta.autor);
   }
 
   if (!aberta || (msg.resposta !== 'sim' && msg.resposta !== 'nao')) return responder('nota_ignorada', null);

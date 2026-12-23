@@ -47,7 +47,7 @@ function extrairCampos(texto) {
 
 function ehPedidoDeNota(texto) {
   const c = extrairCampos(texto);
-  return Boolean(c.documento && (c.valorDiaria || c.diarias));
+  return Boolean(c.documento && (c.valorDiaria || c.diarias || c.checkin || c.placa));
 }
 
 function digitoVerificador(numero, pesos) {
@@ -90,43 +90,49 @@ function acharUnidade(texto, unidades) {
   return achadas.length === 1 ? achadas[0] : null;
 }
 
-function lerPedidoNota(texto, { hoje = new Date(), unidades = unidadesPadrao } = {}) {
-  const c = extrairCampos(texto);
-  const problemas = OBRIGATORIOS.filter((k) => !c[k]).map((k) => `Falta: ${ROTULOS[k]}`);
+function lerPedidoNota(texto, opcoes) {
+  return conferirCampos(extrairCampos(texto), opcoes);
+}
+
+function conferirCampos(c, { hoje = new Date(), unidades = unidadesPadrao } = {}) {
+  const problemas = [];
+  const comProblema = []; // campos a perguntar de novo, na mesma ordem
+  const anotar = (campo, mensagem) => { comProblema.push(campo); problemas.push(mensagem); };
+  OBRIGATORIOS.filter((k) => !c[k]).forEach((k) => anotar(k, `Falta: ${ROTULOS[k]}`));
 
   const documento = digitos(c.documento || '');
-  if (c.documento && !documentoValido(documento)) problemas.push('CPF/CNPJ inválido, confira os números');
+  if (c.documento && !documentoValido(documento)) anotar('documento', 'CPF/CNPJ inválido, confira os números');
 
   const cep = digitos(c.cep || '');
-  if (c.cep && cep.length !== 8) problemas.push('CEP precisa ter 8 números');
+  if (c.cep && cep.length !== 8) anotar('cep', 'CEP precisa ter 8 números');
 
-  if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) problemas.push('E-mail inválido');
+  if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) anotar('email', 'E-mail inválido');
 
   const unidade = c.unidade ? acharUnidade(c.unidade, unidades) : null;
-  if (c.unidade && !unidade) problemas.push(`Unidade não reconhecida: ${c.unidade}`);
+  if (c.unidade && !unidade) anotar('unidade', `Unidade não reconhecida: ${c.unidade}`);
 
   const diarias = c.diarias ? Number(digitos(c.diarias)) : NaN;
-  if (c.diarias && !(diarias > 0)) problemas.push('Quantidade de diárias inválida');
+  if (c.diarias && !(diarias > 0)) anotar('diarias', 'Quantidade de diárias inválida');
 
   const valorDiaria = c.valorDiaria ? lerValor(c.valorDiaria) : NaN;
-  if (c.valorDiaria && !(valorDiaria > 0)) problemas.push('Valor por diária inválido');
+  if (c.valorDiaria && !(valorDiaria > 0)) anotar('valorDiaria', 'Valor por diária inválido');
 
   const checkin = c.checkin ? lerData(c.checkin, hoje) : null;
   const checkout = c.checkout ? lerData(c.checkout, hoje) : null;
-  if (c.checkin && !checkin) problemas.push('Data do check-in inválida');
-  if (c.checkout && !checkout) problemas.push('Data do check-out inválida');
+  if (c.checkin && !checkin) anotar('checkin', 'Data do check-in inválida');
+  if (c.checkout && !checkout) anotar('checkout', 'Data do check-out inválida');
   if (checkin && checkout) {
     const noites = Math.round((checkout - checkin) / 86400000);
-    if (noites < 0) problemas.push('Check-out antes do check-in');
+    if (noites < 0) anotar('checkout', 'Check-out antes do check-in');
     else if (diarias > 0 && diarias !== Math.max(noites, 1)) {
-      problemas.push(`Diárias (${diarias}) não batem com as datas (${Math.max(noites, 1)})`);
+      anotar('diarias', `Diárias (${diarias}) não batem com as datas (${Math.max(noites, 1)})`);
     }
   }
 
   const placa = String(c.placa || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (c.placa && !/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(placa)) problemas.push('Placa inválida');
+  if (c.placa && !/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(placa)) anotar('placa', 'Placa inválida');
 
-  if (problemas.length) return { ok: false, problemas };
+  if (problemas.length) return { ok: false, problemas, comProblema };
 
   const iso = (d) => d.toISOString().slice(0, 10);
   return {
@@ -158,4 +164,4 @@ function montarResumo(p) {
   ].join('\n');
 }
 
-module.exports = { ehPedidoDeNota, lerPedidoNota, montarResumo };
+module.exports = { ehPedidoDeNota, lerPedidoNota, conferirCampos, extrairCampos, montarResumo, ROTULOS };

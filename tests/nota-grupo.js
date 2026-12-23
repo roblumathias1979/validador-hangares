@@ -50,5 +50,20 @@ const msg = (texto, resposta = null, tel = '5511900000001') => ({ tipo: 'texto',
   assert.strictEqual((await conduzirNota(msg('sim', 'sim'), falha.deps)).status, 'nota_erro');
   assert.strictEqual((await conduzirNota(msg(pedido), falha.deps)).status, 'nota_repetida');
 
+  // pedido sem o valor: pergunta, completa e segue
+  const inc = mundo(async () => ({ emitida: false }));
+  const r = (m) => conduzirNota(m, inc.deps);
+  const eu = (texto, resposta) => ({ ...msg(texto, resposta), remetenteId: 'a' });
+  let x = await r(eu(pedido.replace('VALOR POR DIARIA: 20,00\n', '').replace('CEP: 01001-000', 'CEP:')));
+  assert.strictEqual(x.status, 'nota_incompleta');
+  assert(x.mensagemWhatsapp.includes('CEP'));
+  assert.strictEqual((await r({ ...msg('bom dia'), remetenteId: 'b' })).status, 'nota_ignorada');
+  x = await r(eu('01001-000'));
+  assert(x.mensagemWhatsapp.includes('Valor por diária'), x.mensagemWhatsapp);
+  assert.strictEqual((await r(eu('abc'))).status, 'nota_incompleta');
+  x = await r(eu('20,00'));
+  assert.strictEqual(x.status, 'nota_aguardando_sim', x.mensagemWhatsapp);
+  assert(x.mensagemWhatsapp.includes('R$ 40,00'));
+
   console.log('OK — grupo de notas');
 })().catch((e) => { console.error(e); process.exit(1); });
