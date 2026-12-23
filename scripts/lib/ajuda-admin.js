@@ -178,6 +178,13 @@ const COMANDOS = [
     detalhe: '*ajuda* mostra todos os comandos. *ajuda <assunto>* mostra o passo a passo de um deles (ex.: *ajuda faturamento*, *ajuda fotos*, *ajuda reiniciar*).',
   },
   {
+    categoria: 'patios', titulo: 'Consultar ticket', chaves: ['consultar ticket', 'ticket', 'validado'],
+    descricao: 'o ticket já foi validado?',
+    exemplos: ['consultar ticket 011912031001 aibm', 'consultar ticket 011912031001'],
+    parsers: ['interpretarConsultaTicket'], reconhece: (t, w) => w.interpretarConsultaTicket(t) !== null,
+    detalhe: 'Não valida nem gasta cota. Com o *nome do pátio* (ex.: _consultar ticket 011912031001 aibm_) consulta ao vivo no ValidPark — enxerga até o que foi validado à mão no balcão — e soma o histórico do bot em todos os pátios. Sem o pátio, só o histórico. Nos grupos dos pátios o comando também funciona, sem precisar dizer o pátio.',
+  },
+  {
     categoria: 'grupos', titulo: 'Identificação do ticket', chaves: ['identificacao', 'identificar'],
     descricao: 'a pergunta "quer identificar esse ticket?"',
     exemplos: ['desativar identificação', 'ativar identificação'],

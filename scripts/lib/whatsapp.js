@@ -553,6 +553,20 @@ function interpretarPedidoCotaDisponivel(texto) {
 }
 
 /**
+ * "consultar ticket 011912031001" — consulta AO VIVO no ValidPark se o ticket já
+ * foi validado. Devolve `{ ticket }` (12 dígitos) ou null. Exige o verbo de
+ * consulta E a palavra "ticket" E o número: número solto é outra coisa (no grupo
+ * de administração, vira decisão sobre ticket pendente).
+ */
+function interpretarConsultaTicket(texto) {
+  const t = normalizar(String(texto || '').trim());
+  if (!t || t.length > 120) return null;
+  if (!/^(consultar|consulta|consulte|conferir|confere|confira|verificar|verifica|verifique)\s+(o\s+|esse\s+|este\s+|um\s+)?ticket\b/.test(t)) return null;
+  const m = t.match(/(?<!\d)(\d{12})(?!\d)/);
+  return m ? { ticket: m[1] } : null;
+}
+
+/**
  * Devolve `{ termo }` quando a mensagem pergunta se algo foi validado, e null
  * quando não é essa a pergunta. `termo` vazio significa que a pessoa perguntou
  * sem dizer de quem — quem chama decide o que fazer com isso.
@@ -713,6 +727,7 @@ function interpretarMensagem(body) {
         resposta: interpretarResposta(textoLivre),
         pedidoPatio: interpretarPedidoPatio(textoLivre),
         consultaValidacao: interpretarConsultaValidacao(textoLivre),
+        consultaTicket: interpretarConsultaTicket(textoLivre),
         comandoIdentificacao: interpretarComandoIdentificacao(textoLivre),
       };
     }
@@ -766,4 +781,4 @@ function interpretarMensagem(body) {
   };
 }
 
-module.exports = { interpretarMensagem, extrairPlaca, ehGrupo, interpretarResposta, ehPedidoDeStatus, interpretarPedidoPatio, interpretarEscolhaPatio, interpretarConsultaValidacao, interpretarComandoIdentificacao, interpretarComandoContingencia, interpretarComandoFaturamento, interpretarComandoAntifraude, interpretarConsultaAntifraude, interpretarComandoFotosPatio, interpretarPedidoPendencias, interpretarPedidoAjuda, interpretarHorario, interpretarComandoAgendar, interpretarPedidoAgendamentos, interpretarComandoCriarPatio, interpretarComandoAdicionarCota, interpretarPedidoRelatorioCota, formatarTelefone, interpretarPedidoCotaDisponivel, interpretarComandoBroadcast, interpretarPedidoDiagnostico, interpretarPedidoRecargaAnthropic, interpretarPedidoConserto, interpretarPedidoReiniciar, interpretarPedidoAtualizar, interpretarCreditoAws, interpretarPedidoInvestigar, interpretarPedidoMovimentacao, normalizar };
+module.exports = { interpretarMensagem, extrairPlaca, ehGrupo, interpretarResposta, ehPedidoDeStatus, interpretarPedidoPatio, interpretarEscolhaPatio, interpretarConsultaValidacao, interpretarConsultaTicket, interpretarComandoIdentificacao, interpretarComandoContingencia, interpretarComandoFaturamento, interpretarComandoAntifraude, interpretarConsultaAntifraude, interpretarComandoFotosPatio, interpretarPedidoPendencias, interpretarPedidoAjuda, interpretarHorario, interpretarComandoAgendar, interpretarPedidoAgendamentos, interpretarComandoCriarPatio, interpretarComandoAdicionarCota, interpretarPedidoRelatorioCota, formatarTelefone, interpretarPedidoCotaDisponivel, interpretarComandoBroadcast, interpretarPedidoDiagnostico, interpretarPedidoRecargaAnthropic, interpretarPedidoConserto, interpretarPedidoReiniciar, interpretarPedidoAtualizar, interpretarCreditoAws, interpretarPedidoInvestigar, interpretarPedidoMovimentacao, normalizar };

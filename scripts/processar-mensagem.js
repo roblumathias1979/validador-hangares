@@ -32,7 +32,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env'), override: t
 const { carregarConfig, buscarHangarPorGrupo } = require('./lib/hangar');
 const { comTrava, comTravaAsync, lerJson, salvarAtomico } = require('./lib/trava-arquivo');
 const { destinosAdmin } = require('./lib/admins');
-const { interpretarMensagem, extrairPlaca, interpretarEscolhaPatio, interpretarComandoContingencia, interpretarComandoFaturamento, interpretarComandoAntifraude, interpretarConsultaAntifraude, interpretarComandoFotosPatio, interpretarPedidoPendencias, interpretarPedidoAjuda, interpretarHorario, interpretarComandoAgendar, interpretarPedidoAgendamentos, interpretarResposta, interpretarComandoCriarPatio, interpretarComandoAdicionarCota, interpretarPedidoRelatorioCota, formatarTelefone, interpretarPedidoCotaDisponivel, interpretarComandoBroadcast, interpretarPedidoDiagnostico, interpretarPedidoRecargaAnthropic, interpretarPedidoConserto, interpretarPedidoReiniciar, interpretarPedidoAtualizar, interpretarCreditoAws, interpretarPedidoInvestigar, interpretarPedidoMovimentacao, normalizar } = require('./lib/whatsapp');
+const { interpretarMensagem, extrairPlaca, interpretarEscolhaPatio, interpretarComandoContingencia, interpretarComandoFaturamento, interpretarComandoAntifraude, interpretarConsultaAntifraude, interpretarConsultaTicket, interpretarComandoFotosPatio, interpretarPedidoPendencias, interpretarPedidoAjuda, interpretarHorario, interpretarComandoAgendar, interpretarPedidoAgendamentos, interpretarResposta, interpretarComandoCriarPatio, interpretarComandoAdicionarCota, interpretarPedidoRelatorioCota, formatarTelefone, interpretarPedidoCotaDisponivel, interpretarComandoBroadcast, interpretarPedidoDiagnostico, interpretarPedidoRecargaAnthropic, interpretarPedidoConserto, interpretarPedidoReiniciar, interpretarPedidoAtualizar, interpretarCreditoAws, interpretarPedidoInvestigar, interpretarPedidoMovimentacao, normalizar } = require('./lib/whatsapp');
 // O cliente da Evolution vive em lib/evolution.js: o painel também precisa
 // mandar mensagem, e duas cópias do mesmo cliente divergiriam — inclusive no
 // `Connection: close`, que existe por um bug real de socket reaproveitado.
@@ -742,6 +742,9 @@ async function conduzir(body, { aoReceber } = {}) {
   //
   // Vem antes do pátio e das pendências: é pergunta, não resposta, e tratá-la
   // como um "sim" solto seria gastar cota por causa de uma dúvida.
+  if (msg.tipo === 'texto' && msg.consultaTicket) {
+    return responderConsultaTicket(msg.consultaTicket.ticket, hangar, { hangarId: hangar.id, grupoId: msg.grupoId });
+  }
   if (msg.tipo === 'texto' && msg.consultaValidacao) {
     const termo = msg.consultaValidacao.termo;
     if (!termo) {
@@ -3179,6 +3182,50 @@ async function resolverPosMovimentacao(pendente, msg, aoReceber) {
  * administração precisa do nome do hangar junto. E dá para DISPARAR uma
  * mensagem a vários grupos de uma vez (com confirmação antes de enviar).
  */
+/**
+ * "consultar ticket <número>": o ticket já foi validado? Não valida nem gasta
+ * cota. Com pátio (grupo do pátio, ou nomeado pela administração) consulta AO
+ * VIVO no ValidPark — que também enxerga o que foi feito à mão no balcão — e
+ * soma o nosso histórico, que vale para TODOS os pátios (o número do ticket é
+ * global). Sem pátio, só o histórico.
+ */
+function responderConsultaTicket(ticket, hangar, base) {
+  const partes = [];
+  let notificarAdmin = false;
+
+  if (hangar) {
+    if (contingenciaLigada()) {
+      partes.push(`⚠️ O ValidPark está em contingência — não consigo consultar o ticket ${ticket} ao vivo agora.`);
+    } else {
+      try {
+        const previa = rodarScript('consultar-ticket.js', [hangar.id, ticket]);
+        partes.push(previa.mensagemWhatsapp || `Não consegui consultar o ticket ${ticket}.`);
+        notificarAdmin = previa.notificarAdmin === true;
+      } catch (erro) {
+        partes.push(`⚠️ Não consegui consultar o ticket ${ticket} no ValidPark agora. Tente de novo em alguns minutos.`);
+        notificarAdmin = true;
+      }
+    }
+  }
+
+  const antes = registro.jaValidado(ticket);
+  if (antes) {
+    partes.push(`📒 No histórico do bot: validado em ${quandoLegivel(antes.em)}${antes.hangarId ? ` no pátio *${antes.hangarId}*` : ''}.`);
+  } else if (!hangar) {
+    partes.push(`Não há validação do ticket ${ticket} no histórico do bot.\n`
+      + `_Para consultar ao vivo no ValidPark, diga o pátio: *consultar ticket ${ticket} aibm*._`);
+  } else {
+    partes.push('📒 Sem validação deste ticket no histórico do bot.');
+  }
+
+  return {
+    status: 'consulta_ticket', ...base, ticket,
+    jaValidadoNoHistorico: Boolean(antes),
+    mensagemWhatsapp: partes.join('\n\n'),
+    notificarAdmin, responder: true, etapa: 'consulta_ticket',
+  };
+}
+
 async function responderNoGrupoAdmin(msg, aoReceber) {
   const config = carregarConfig();
 
@@ -3214,6 +3261,9 @@ async function responderNoGrupoAdmin(msg, aoReceber) {
   if (cmdAjuda) return cmdAjuda;
   const cmdAgendar = responderAgendar(msg);
   if (cmdAgendar) return cmdAgendar;
+  if (msg.tipo === 'texto' && msg.consultaTicket) {
+    return responderConsultaTicket(msg.consultaTicket.ticket, acharHangarNoTexto(config, msg.texto), { grupoId: msg.grupoId });
+  }
   const cmdFat = responderComandoFaturamento(msg, config);
   if (cmdFat) return cmdFat;
   const cmdAnti = responderComandoAntifraude(msg, config);
