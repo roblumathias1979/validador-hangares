@@ -1,0 +1,101 @@
+// Conversa do grupo de notas: pedido -> resumo -> SIM de um aprovador -> emissão -> PDF.
+const fs = require('fs');
+const path = require('path');
+const pendencias = require('./pendencias');
+const { ehPedidoDeNota, lerPedidoNota, montarResumo } = require('./pedido-nota');
+
+const RAIZ = path.join(__dirname, '..', '..');
+const CHAVE_PENDENCIA = 'nota'; // um pedido por vez no grupo, para o SIM não ter dúvida
+
+const lerConfig = () => JSON.parse(fs.readFileSync(path.join(RAIZ, 'config', 'nota-fiscal.json'), 'utf-8'));
+const soDigitos = (t) => String(t || '').split('@')[0].replace(/\D/g, '');
+
+function ehGrupoDeNotas(grupoId, config = lerConfig()) {
+  return Boolean(config.grupoWhatsappId) && grupoId === config.grupoWhatsappId;
+}
+
+function aprovadores(config) {
+  const admins = JSON.parse(fs.readFileSync(path.join(RAIZ, 'config', 'hangares.json'), 'utf-8')).adminsWhatsapp || [];
+  return [...(config.aprovadores || []), ...admins.filter((a) => !String(a).endsWith('@g.us'))].map(soDigitos).filter(Boolean);
+}
+
+const chaveDoPedido = (p) => [p.documento, p.unidadeId, p.checkin, p.checkout, p.total].join('|');
+
+function registroEm(arquivo) {
+  return {
+    ultimo(chave) {
+      if (!fs.existsSync(arquivo)) return null;
+      return fs.readFileSync(arquivo, 'utf-8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+        .filter((r) => r.chave === chave).pop() || null;
+    },
+    anotar(chave, situacao, extra = {}) {
+      fs.mkdirSync(path.dirname(arquivo), { recursive: true });
+      fs.appendFileSync(arquivo, `${JSON.stringify({ quando: new Date().toISOString(), chave, situacao, ...extra })}\n`);
+    },
+  };
+}
+
+const bloqueia = (r) => r && ['tentando', 'emitida', 'incerta'].includes(r.situacao);
+
+async function conduzirNota(msg, deps = {}) {
+  const config = deps.config || lerConfig();
+  const registro = deps.registro || registroEm(path.join(RAIZ, 'data', 'notas-emitidas.jsonl'));
+  const pend = deps.pendencias || pendencias;
+  const emitirNota = deps.emitirNota || require('./nfse-site').emitirNota;
+  const enviarDocumento = deps.enviarDocumento || require('./evolution').enviarDocumento;
+  const responder = (status, mensagemWhatsapp) => ({
+    status, grupoId: msg.grupoId, mensagemWhatsapp, responder: Boolean(mensagemWhatsapp), notificarAdmin: false, etapa: 'nota_fiscal',
+  });
+
+  if (msg.tipo !== 'texto') return responder('nota_ignorada', null);
+  const aberta = pend.buscar(msg.grupoId, CHAVE_PENDENCIA);
+
+  if (ehPedidoDeNota(msg.texto)) {
+    if (aberta) return responder('nota_ocupado', `Ainda há um pedido aguardando resposta (${aberta.pedido.nome}). Responda SIM ou NÃO e mande este de novo.`);
+    const lido = lerPedidoNota(msg.texto);
+    if (!lido.ok) return responder('nota_incompleta', `Não dá para emitir ainda:\n- ${lido.problemas.join('\n- ')}`);
+    if (bloqueia(registro.ultimo(chaveDoPedido(lido.pedido)))) {
+      return responder('nota_repetida', 'Este pedido já foi emitido (ou a emissão ficou sem confirmação). Confira no Emissor Nacional antes de pedir de novo.');
+    }
+    pend.registrar(msg.grupoId, CHAVE_PENDENCIA, { tipo: 'emitir_nota', pedido: lido.pedido });
+    return responder('nota_aguardando_sim', `${montarResumo(lido.pedido)}\nEmitente: ${config.cnpj}`);
+  }
+
+  if (!aberta || (msg.resposta !== 'sim' && msg.resposta !== 'nao')) return responder('nota_ignorada', null);
+  if (!aprovadores(config).includes(soDigitos(msg.remetenteTelefone || msg.remetenteId))) {
+    return responder('nota_sem_permissao', 'Só um administrador pode aprovar ou cancelar a nota.');
+  }
+  const consumida = pend.consumir(msg.grupoId, CHAVE_PENDENCIA);
+  if (!consumida) return responder('nota_ignorada', null);
+  if (msg.resposta === 'nao') return responder('nota_cancelada', 'Pedido cancelado. Nada foi emitido.');
+
+  const { pedido } = consumida;
+  const chave = chaveDoPedido(pedido);
+  if (bloqueia(registro.ultimo(chave))) return responder('nota_repetida', 'Este pedido já foi emitido. Não emiti de novo.');
+
+  let clicou = false;
+  try {
+    const r = await emitirNota(pedido, config, {
+      emitir: config.emissaoLigada === true,
+      aoClicar: () => { clicou = true; registro.anotar(chave, 'tentando'); },
+    });
+    if (!r.emitida) return responder('nota_teste', `Modo de teste: preenchi a nota de ${pedido.nome} até a revisão. *Não foi emitida.*`);
+    registro.anotar(chave, 'emitida', { chaveNfse: r.chave });
+    try {
+      await enviarDocumento(msg.grupoId, r.pdf.toString('base64'), { nomeArquivo: `NFSe-${r.chave}.pdf` });
+    } catch (e) {
+      return responder('nota_sem_pdf', `Nota emitida, mas o PDF não foi enviado. Baixe no Emissor Nacional (chave ${r.chave}).`);
+    }
+    return responder('nota_emitida', `Nota de ${pedido.nome} emitida.`);
+  } catch (erro) {
+    if (clicou) registro.anotar(chave, 'incerta', { erro: erro.message });
+    return {
+      ...responder('nota_erro', clicou
+        ? '⚠️ Cliquei em emitir, mas não confirmei o resultado. *Não peça de novo*: confira no Emissor Nacional.'
+        : `⚠️ Não emiti a nota: ${erro.message}`),
+      mensagem: erro.message,
+    };
+  }
+}
+
+module.exports = { ehGrupoDeNotas, conduzirNota };

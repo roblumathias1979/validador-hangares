@@ -50,6 +50,7 @@ const filaConsultas = require('./lib/consultas-pendentes');
 const filaFaturamentos = require('./lib/faturamentos-pendentes');
 const { calcularValorPermanencia, formatarReais } = require('./lib/precos');
 const asaas = require('./lib/asaas');
+const notaGrupo = require('./lib/nota-grupo');
 const { salvarEComitar } = require('./lib/salvar-config');
 const criarPatioLib = require('./lib/criar-patio');
 const bloqueados = require('./lib/tickets-bloqueados');
@@ -669,6 +670,11 @@ async function conduzir(body, { aoReceber } = {}) {
   // Privado: só serve para a administração decidir sobre ticket bloqueado.
   if (msg.tipo === 'texto_privado') {
     return await responderAutorizacaoPrivada(msg);
+  }
+
+  // Grupo de notas fiscais: não é hangar nem administração.
+  if (notaGrupo.ehGrupoDeNotas(msg.grupoId)) {
+    return await notaGrupo.conduzirNota(msg);
   }
 
   // Grupo de administração: os comandos do privado valem a partir de um grupo

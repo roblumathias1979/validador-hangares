@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+/** Fluxo do grupo de notas com site e WhatsApp simulados. Dados fictícios; não grava no projeto. */
+const assert = require('assert');
+const { conduzirNota } = require('../scripts/lib/nota-grupo');
+
+const config = { cnpj: '00.000.000/0000-00', emissaoLigada: true, aprovadores: ['5511900000001'] };
+const pedido = `NOME: Cliente de Teste
+CPF / CNPJ: 529.982.247-25
+ENDEREÇO: rua Exemplo 100
+CEP: 01001-000
+HOTEL: ÍBIS STYLES
+QUANTIDADE DE DIARIAS: 2
+VALOR POR DIARIA: 20,00
+DATA DO CHECKIN: 20/12
+DATA DO CHECKOUT: 22/12
+PLACA: ABC1D23`;
+
+function mundo(emitirNota) {
+  let aberta = null;
+  const linhas = [];
+  const enviados = [];
+  return {
+    enviados,
+    deps: {
+      config,
+      emitirNota,
+      enviarDocumento: async (...a) => enviados.push(a),
+      pendencias: { buscar: () => aberta, registrar: (g, r, d) => { aberta = d; }, consumir: () => { const x = aberta; aberta = null; return x; } },
+      registro: { ultimo: (c) => linhas.filter((l) => l.chave === c).pop() || null, anotar: (chave, situacao) => linhas.push({ chave, situacao }) },
+    },
+  };
+}
+const msg = (texto, resposta = null, tel = '5511900000001') => ({ tipo: 'texto', grupoId: 'g@g.us', texto, resposta, remetenteTelefone: `${tel}@s.whatsapp.net` });
+
+(async () => {
+  let chamadas = 0;
+  const ok = mundo(async (p, c, o) => { chamadas += 1; o.aoClicar(); return { emitida: true, chave: 'X1', pdf: Buffer.from('%PDF') }; });
+  const passo = async (m) => (await conduzirNota(m, ok.deps)).status;
+  assert.strictEqual(await passo(msg(pedido)), 'nota_aguardando_sim');
+  assert.strictEqual(await passo(msg('sim', 'sim', '5511999999999')), 'nota_sem_permissao');
+  assert.strictEqual(chamadas, 0);
+  assert.strictEqual(await passo(msg('sim', 'sim')), 'nota_emitida');
+  assert.strictEqual(ok.enviados.length, 1);
+  assert.strictEqual(await passo(msg(pedido)), 'nota_repetida');
+  assert.strictEqual(await passo(msg('sim', 'sim')), 'nota_ignorada');
+  assert.strictEqual(chamadas, 1);
+
+  const falha = mundo(async (p, c, o) => { o.aoClicar(); throw new Error('caiu'); });
+  await conduzirNota(msg(pedido), falha.deps);
+  assert.strictEqual((await conduzirNota(msg('sim', 'sim'), falha.deps)).status, 'nota_erro');
+  assert.strictEqual((await conduzirNota(msg(pedido), falha.deps)).status, 'nota_repetida');
+
+  console.log('OK — grupo de notas');
+})().catch((e) => { console.error(e); process.exit(1); });
