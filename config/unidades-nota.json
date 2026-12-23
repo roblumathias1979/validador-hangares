@@ -1,5 +1,5 @@
 {
-  "_comentario": "Unidades que emitem nota pelo grupo (campo HOTEL/UNIDADE). Nomes e apelidos copiados de fechamento-caixa/config/unidades.json; só as cinco definidas em 22/12/2026.",
+  "_comentario": "Unidades que emitem nota pelo grupo (campo HOTEL/UNIDADE), definidas pelo usuário em 22/12/2026.",
   "unidades": [
     {
       "id": "rua-paraiba",
@@ -41,6 +41,14 @@
         "hotel euro",
         "dan euro",
         "dan/euro"
+      ]
+    },
+    {
+      "id": "patio-balneario",
+      "nome": "Pátio Balneário",
+      "apelidos": [
+        "balneario",
+        "patio balneario"
       ]
     }
   ]
