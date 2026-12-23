@@ -43,7 +43,7 @@ const msg = (texto, resposta = null, tel = '5511900000001') => ({ tipo: 'texto',
 
   // consulta das notas do grupo
   const texto = async (t) => (await conduzirNota(msg(t), ok.deps)).mensagemWhatsapp;
-  for (const t of ['notas', 'Notas emitidas', 'notas cliente', 'notas 529.982.247-25', 'notas abc1d23']) {
+  for (const t of ['notas', 'Notas emitidas', 'notas cliente', 'notas 529.982.247-25', 'notas abc1d23', 'consultar notas', 'Consultar nota cliente']) {
     const resposta = await texto(t);
     assert(resposta.includes('Cliente de Teste') && resposta.includes('chave=X1'), `${t}: ${resposta}`);
   }

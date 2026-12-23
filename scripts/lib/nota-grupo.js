@@ -39,7 +39,7 @@ function notasDoGrupo(registros) {
     });
 }
 
-// "notas" lista as últimas; "notas fulano" (nome, CPF/CNPJ ou placa) procura.
+// "notas" ou "consultar notas" lista as últimas; "notas fulano" (nome, CPF/CNPJ ou placa) procura.
 function responderConsulta(termo, registros) {
   const busca = semAcento(termo);
   const numeros = busca.replace(/[.\-/\s]/g, '');
@@ -112,7 +112,7 @@ async function conduzirNota(msg, deps = {}) {
   };
   const completando = aberta && aberta.tipo === 'completar_nota';
 
-  const consulta = String(msg.texto).trim().match(/^notas(?:\s+emitidas)?(?:\s+(?:de\s+|da\s+|do\s+)?([^\n]+))?$/i);
+  const consulta = String(msg.texto).trim().match(/^(?:consultar\s+notas?|notas)(?:\s+emitidas)?(?:\s+(?:de\s+|da\s+|do\s+)?([^\n]+))?$/i);
   if (consulta) return responder('nota_consulta', responderConsulta((consulta[1] || '').trim(), registro.listar()));
 
   if (ehPedidoDeNota(msg.texto)) {
