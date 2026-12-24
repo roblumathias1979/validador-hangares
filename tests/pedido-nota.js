@@ -46,4 +46,25 @@ erro('ÍBIS STYLES', 'Hotel Desconhecido', 'Unidade não reconhecida');
 erro('CEP: 01001-000', 'CEP:', 'Falta: CEP');
 erro('20/12', '31/02', 'check-in inválida');
 
+// formato solto, sem dois-pontos (como chega no grupo)
+const solto = `Nome: Cliente de Teste
+CPF 529.982.247-25
+Rua Exemplo 100 Campinas-SP
+CEP 13100-453
+19 -900000000
+E-mail teste@example.com
+Hotel Nacional Inn de Poços de Caldas
+4 diárias 30,00 cada
+Check-in 23/12/2026 às 17:09 horas
+Check-out 27/12/2026
+Placa ABC 1234
+Veículo Prisma preto`;
+assert(ehPedidoDeNota(solto));
+const s1 = ler(solto);
+assert(s1.ok, JSON.stringify(s1.problemas));
+assert.deepStrictEqual(
+  [s1.pedido.unidadeId, s1.pedido.diarias, s1.pedido.total, s1.pedido.checkin, s1.pedido.checkout, s1.pedido.placa, s1.pedido.modelo, s1.pedido.cep],
+  ['hotel-nacional-inn', 4, 120, '2026-12-23', '2026-12-27', 'ABC1234', 'Prisma preto', '13100453'],
+);
+
 console.log('OK — pedido de nota');

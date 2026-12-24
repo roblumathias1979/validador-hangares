@@ -115,6 +115,12 @@ async function conduzirNota(msg, deps = {}) {
   const consulta = String(msg.texto).trim().match(/^(?:consultar\s+notas?|notas)(?:\s+emitidas)?(?:\s+(?:de\s+|da\s+|do\s+)?([^\n]+))?$/i);
   if (consulta) return responder('nota_consulta', responderConsulta((consulta[1] || '').trim(), registro.listar()));
 
+  // "Emitir nota fiscal" sem dados: ensina o que mandar em vez de ficar mudo.
+  if (/^(emitir|solicitar|pedir|quero)\b[^\n]{0,20}\b(nota|nf)\b[^\n]{0,20}$/i.test(String(msg.texto).trim())) {
+    return responder('nota_instrucoes', 'Mande os dados numa só mensagem:\nNome\nCPF ou CNPJ\nEndereço\nCEP\nHotel\n'
+      + 'Quantidade de diárias e valor\nCheck-in\nCheck-out\nPlaca\nVeículo');
+  }
+
   if (ehPedidoDeNota(msg.texto)) {
     if (aberta && !completando) return responder('nota_ocupado', `Ainda há um pedido aguardando resposta (${aberta.pedido.nome}). Responda SIM ou NÃO e mande este de novo.`);
     return avaliar(extrairCampos(msg.texto), msg.remetenteId);

@@ -32,17 +32,45 @@ const OBRIGATORIOS = ['nome', 'documento', 'endereco', 'cep', 'unidade', 'diaria
 const semAcento = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const digitos = (t) => String(t).replace(/\D/g, '');
 
+// Linha sem "CAMPO: valor" ("CPF 111...", "4 diárias 30,00 cada", "Check-in 23/12").
+function lerLinhaSolta(linha) {
+  const l = semAcento(linha);
+  const resto = (re) => linha.replace(re, '').trim();
+  let m;
+  if ((m = l.match(/^(?:cpf|cnpj)\b\D*(\d[\d./\s-]{9,}\d)/))) return { documento: m[1] };
+  if ((m = l.match(/^cep\b\D*(\d{2}\.?\d{3}-?\d{3})/))) return { cep: m[1] };
+  if ((m = linha.match(/[^\s@:]+@[^\s@]+\.[^\s@]+/))) return { email: m[0] };
+  if ((m = l.match(/(\d+)\s*diarias?\b/))) {
+    const valor = l.slice(m.index + m[0].length).match(/\d[\d.]*,\d{2}|\d+/);
+    return { diarias: m[1], ...(valor ? { valorDiaria: valor[0] } : {}) };
+  }
+  if ((m = l.match(/check[\s-]?(in|out)\b\D*(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)/))) return { [m[1] === 'in' ? 'checkin' : 'checkout']: m[2] };
+  if (/^placa\b/.test(l)) return { placa: resto(/^\s*placa(\s+do\s+ve[ií]culo)?[\s:-]*/i) };
+  if (/^(ve[ií]culo|modelo)\b/i.test(linha)) return { modelo: resto(/^(ve[ií]culo|modelo)(\s+do\s+ve[ií]culo)?[\s:-]*/i) };
+  if (/^(hotel|unidade|patio)\b/.test(l) || unidadesPadrao.some((u) => semAcento(u.nome) === l)) return { unidade: linha };
+  if (/^(rua|r\.|av\b|av\.|avenida|alameda|praca|rodovia|travessa|estrada)/.test(l)) return { endereco: linha };
+  if (/^(telefone|tel|fone|celular)\b|^\(?\d{2}\)?[\s-]*9?\d{4}-?\d{4}$/.test(l)) return { telefone: linha };
+  if (/^nome\b/.test(l)) return { nome: resto(/^nome[\s:-]*/i) };
+  return {};
+}
+
 function extrairCampos(texto) {
   const campos = {};
-  for (const linha of String(texto).split('\n')) {
+  const soltos = {};
+  for (const bruta of String(texto).split('\n')) {
+    const linha = bruta.replace(/[*_]/g, '').trim();
     const corte = linha.indexOf(':');
-    if (corte < 0) continue;
-    const rotulo = semAcento(linha.slice(0, corte).replace(/[*_]/g, ''));
-    const valor = linha.slice(corte + 1).replace(/[*_]/g, '').trim();
-    const chave = Object.keys(CAMPOS).find((c) => CAMPOS[c].test(rotulo));
-    if (chave && valor) campos[chave] = valor;
+    const rotulo = corte < 0 ? '' : semAcento(linha.slice(0, corte));
+    // "17:09" não é rótulo: rótulo não tem números.
+    const chave = rotulo && !/\d/.test(rotulo) ? Object.keys(CAMPOS).find((c) => CAMPOS[c].test(rotulo)) : null;
+    if (chave) {
+      const valor = linha.slice(corte + 1).trim();
+      if (valor) campos[chave] = valor;
+    } else {
+      Object.entries(lerLinhaSolta(linha)).forEach(([k, v]) => { if (v && !soltos[k]) soltos[k] = v; });
+    }
   }
-  return campos;
+  return { ...soltos, ...campos };
 }
 
 function ehPedidoDeNota(texto) {
@@ -72,7 +100,7 @@ function lerValor(texto) {
 
 // "20/12" ou "20/12/2026". Sem ano, vale o ano que deixa a data mais perto de hoje.
 function lerData(texto, hoje) {
-  const m = String(texto).match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/);
+  const m = String(texto).match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?!\d|\/)/);
   if (!m) return null;
   const [dia, mes] = [Number(m[1]), Number(m[2])];
   const anos = m[3] ? [Number(m[3].length === 2 ? `20${m[3]}` : m[3])] : [-1, 0, 1].map((d) => hoje.getUTCFullYear() + d);
@@ -84,7 +112,7 @@ function lerData(texto, hoje) {
 }
 
 function acharUnidade(texto, unidades) {
-  const alvo = semAcento(texto).replace(/^hotel\s+/, '');
+  const alvo = semAcento(texto).replace(/^(hotel|unidade)\s+/, '').replace(/\s*(de\s+|-\s*)?pocos de caldas.*$/, '').trim();
   const achadas = unidades.filter((u) => [u.nome, ...(u.apelidos || [])]
     .some((n) => semAcento(n).replace(/^hotel\s+/, '') === alvo));
   return achadas.length === 1 ? achadas[0] : null;
