@@ -38,7 +38,7 @@ const msg = (texto, resposta = null, tel = '5511900000001') => ({ tipo: 'texto',
   assert.strictEqual(chamadas, 0);
   assert.strictEqual(await passo(msg('sim', 'sim')), 'nota_emitida');
   assert.strictEqual(await passo(msg(pedido)), 'nota_repetida');
-  assert.strictEqual(await passo(msg('sim', 'sim')), 'nota_ignorada');
+  assert.strictEqual(await passo(msg('sim', 'sim')), 'nota_sem_pedido');
   assert.strictEqual(chamadas, 1);
 
   // consulta das notas do grupo
@@ -62,6 +62,7 @@ const msg = (texto, resposta = null, tel = '5511900000001') => ({ tipo: 'texto',
   assert.strictEqual(x.status, 'nota_incompleta');
   assert(x.mensagemWhatsapp.includes('CEP'));
   assert.strictEqual((await r({ ...msg('bom dia'), remetenteId: 'b' })).status, 'nota_ignorada');
+  assert((await r({ ...msg('123'), remetenteId: 'b' })).responder);
   x = await r(eu('01001-000'));
   assert(x.mensagemWhatsapp.includes('Valor por diária'), x.mensagemWhatsapp);
   assert.strictEqual((await r(eu('abc'))).status, 'nota_incompleta');
@@ -76,6 +77,24 @@ const msg = (texto, resposta = null, tel = '5511900000001') => ({ tipo: 'texto',
   y = await conduzirNota(eu('4'), semU.deps);
   assert.strictEqual(y.status, 'nota_aguardando_sim', y.mensagemWhatsapp);
   assert(y.mensagemWhatsapp.includes('Hotel Ibis Styles'));
+
+  // nunca fica mudo
+  const vazio = mundo(async () => ({ emitida: false }));
+  const diz = (m) => conduzirNota(m, vazio.deps);
+  for (const [m, status] of [
+    [msg('me faz uma nota do cliente de ontem'), 'nota_instrucoes'],
+    [msg('sim', 'sim'), 'nota_sem_pedido'],
+    [{ tipo: 'imagem', grupoId: 'g@g.us' }, 'nota_nao_texto'],
+    [eu('Nome: Cliente de Teste\nHotel Ibis Styles'), 'nota_incompleta'],
+  ]) {
+    const z = await diz(m);
+    assert.strictEqual(z.status, status, z.mensagemWhatsapp);
+    assert(z.responder);
+  }
+  // correção com dois campos junta ao pedido em aberto
+  const z = await diz(eu('CPF 529.982.247-25\nPlaca ABC1D23'));
+  assert.strictEqual(z.status, 'nota_incompleta');
+  assert(!z.mensagemWhatsapp.includes('Nome'), z.mensagemWhatsapp);
 
   console.log('OK — grupo de notas');
 })().catch((e) => { console.error(e); process.exit(1); });

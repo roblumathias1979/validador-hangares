@@ -656,6 +656,13 @@ async function comSerializacao(body, fn) {
 async function conduzir(body, { aoReceber } = {}) {
   const msg = interpretarMensagem(body);
 
+  // No grupo de notas, áudio, vídeo e arquivo também recebem resposta.
+  const anexo = ((body && body.data && body.data.message) || {});
+  if (msg.ignorar && msg.tipo === 'outro' && (anexo.audioMessage || anexo.videoMessage || anexo.documentMessage || anexo.documentWithCaptionMessage)
+      && notaGrupo.ehGrupoDeNotas(msg.grupoId) && !mensagemJaVista(msg.messageId)) {
+    return await notaGrupo.conduzirNota(msg);
+  }
+
   if (msg.ignorar) {
     return { status: 'ignorado', motivo: msg.motivoIgnorar, grupoId: msg.grupoId, responder: false };
   }

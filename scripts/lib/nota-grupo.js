@@ -59,6 +59,11 @@ function responderConsulta(termo, registros) {
   return `*Notas deste grupo*${corte}:\n${linhas.join('\n')}`;
 }
 
+const AJUDA = 'Para emitir uma nota, mande os dados numa só mensagem:\nNome\nCPF ou CNPJ\nEndereço\nCEP\nHotel\n'
+  + 'Quantidade de diárias e valor\nCheck-in\nCheck-out\nPlaca\nVeículo\n\nPara ver as emitidas, escreva *consultar notas*.';
+// Agradecimento, cumprimento ou só emoji: responder a isso só faria barulho.
+const CONVERSA = /^(ok(ay)?|obrigad[oa]|valeu|blz|beleza|bom dia|boa tarde|boa noite|perfeito|certo|show)[\s!.,]*$/i;
+
 const chaveDoPedido = (p) => [p.documento, p.unidadeId, p.checkin, p.checkout, p.total].join('|');
 
 function registroEm(arquivo) {
@@ -78,6 +83,17 @@ function registroEm(arquivo) {
 const bloqueia = (r) => r && ['tentando', 'emitida', 'incerta'].includes(r.situacao);
 
 async function conduzirNota(msg, deps = {}) {
+  try {
+    return await conduzir(msg, deps);
+  } catch (erro) {
+    return {
+      status: 'nota_erro', grupoId: msg.grupoId, mensagem: erro.message, responder: true, notificarAdmin: false, etapa: 'nota_fiscal',
+      mensagemWhatsapp: '⚠️ Deu um erro ao ler o pedido. Confira em *consultar notas* e mande de novo.',
+    };
+  }
+}
+
+async function conduzir(msg, deps) {
   const config = deps.config || lerConfig();
   const registro = deps.registro || registroEm(path.join(RAIZ, 'data', 'notas-emitidas.jsonl'));
   const pend = deps.pendencias || pendencias;
@@ -86,7 +102,9 @@ async function conduzirNota(msg, deps = {}) {
     status, grupoId: msg.grupoId, mensagemWhatsapp, responder: Boolean(mensagemWhatsapp), notificarAdmin: false, etapa: 'nota_fiscal',
   });
 
-  if (msg.tipo !== 'texto') return responder('nota_ignorada', null);
+  if (msg.tipo !== 'texto') {
+    return responder('nota_nao_texto', 'Não consigo ler foto, áudio ou arquivo. Mande os dados da nota *em texto*.');
+  }
   const aberta = pend.buscar(msg.grupoId, CHAVE_PENDENCIA);
 
   // Confere os campos: se faltar algo, pergunta um de cada vez; completo, mostra o resumo.
@@ -115,22 +133,24 @@ async function conduzirNota(msg, deps = {}) {
   const consulta = String(msg.texto).trim().match(/^(?:consultar\s+notas?|notas)(?:\s+emitidas)?(?:\s+(?:de\s+|da\s+|do\s+)?([^\n]+))?$/i);
   if (consulta) return responder('nota_consulta', responderConsulta((consulta[1] || '').trim(), registro.listar()));
 
-  // "Emitir nota fiscal" sem dados: ensina o que mandar em vez de ficar mudo.
-  if (/^(emitir|solicitar|pedir|quero)\b[^\n]{0,20}\b(nota|nf)\b[^\n]{0,20}$/i.test(String(msg.texto).trim())) {
-    return responder('nota_instrucoes', 'Mande os dados numa só mensagem:\nNome\nCPF ou CNPJ\nEndereço\nCEP\nHotel\n'
-      + 'Quantidade de diárias e valor\nCheck-in\nCheck-out\nPlaca\nVeículo');
-  }
-
   if (ehPedidoDeNota(msg.texto)) {
     if (aberta && !completando) return responder('nota_ocupado', `Ainda há um pedido aguardando resposta (${aberta.pedido.nome}). Responda SIM ou NÃO e mande este de novo.`);
-    return avaliar(extrairCampos(msg.texto), msg.remetenteId);
+    const novos = extrairCampos(msg.texto);
+    // Correção de um pedido em aberto (sem documento, ou o mesmo): junta. Outro documento: é outro pedido.
+    const soDoc = (t) => String(t || '').replace(/\D/g, '');
+    const mesmo = completando && (!novos.documento || !aberta.campos.documento || soDoc(novos.documento) === soDoc(aberta.campos.documento));
+    return avaliar(mesmo ? { ...aberta.campos, ...novos } : novos, mesmo ? aberta.autor : msg.remetenteId);
   }
 
   if (completando) {
     const informados = extrairCampos(msg.texto);
     const temRotulo = Object.keys(informados).length > 0;
     // Resposta solta só vale de quem fez o pedido; com rótulo ("CEP: ...") vale de qualquer um.
-    if (!temRotulo && msg.remetenteId !== aberta.autor) return responder('nota_ignorada', null);
+    if (!temRotulo && msg.remetenteId !== aberta.autor) {
+      if (CONVERSA.test(String(msg.texto).trim())) return responder('nota_ignorada', null);
+      return responder('nota_incompleta', `Há um pedido esperando *${ROTULOS[aberta.campo]}*, de outra pessoa. `
+        + `Para completar, escreva: ${ROTULOS[aberta.campo]}: (o dado). Para um pedido novo, mande os dados completos.`);
+    }
     if (msg.resposta === 'nao') {
       pend.consumir(msg.grupoId, CHAVE_PENDENCIA);
       return responder('nota_cancelada', 'Pedido cancelado. Nada foi emitido.');
@@ -146,7 +166,15 @@ async function conduzirNota(msg, deps = {}) {
     return avaliar({ ...aberta.campos, ...novos }, aberta.autor);
   }
 
-  if (!aberta || (msg.resposta !== 'sim' && msg.resposta !== 'nao')) return responder('nota_ignorada', null);
+  if (!aberta || (msg.resposta !== 'sim' && msg.resposta !== 'nao')) {
+    const texto = String(msg.texto).trim();
+    if (CONVERSA.test(texto) || !/[\p{L}\p{N}]/u.test(texto)) return responder('nota_ignorada', null);
+    if (aberta) return responder('nota_aguardando_sim', `Não entendi. Há um pedido de ${aberta.pedido.nome} aguardando: responda *SIM* para emitir ou *NÃO* para cancelar.`);
+    if (msg.resposta === 'sim' || msg.resposta === 'nao') {
+      return responder('nota_sem_pedido', 'Não há pedido aguardando resposta (o prazo é de 5 minutos). Mande os dados de novo.');
+    }
+    return responder('nota_instrucoes', `Não entendi como um pedido de nota.\n${AJUDA}`);
+  }
   if (!aprovadores(config).includes(soDigitos(msg.remetenteTelefone || msg.remetenteId))) {
     return responder('nota_sem_permissao', 'Só um administrador pode aprovar ou cancelar a nota.');
   }

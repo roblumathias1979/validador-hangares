@@ -37,6 +37,8 @@ function lerLinhaSolta(linha) {
   const l = semAcento(linha);
   const resto = (re) => linha.replace(re, '').trim();
   let m;
+  // CPF ou CNPJ sozinho na linha.
+  if (/^\s*(\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})\s*$/.test(l) && documentoValido(digitos(l))) return { documento: l };
   if ((m = l.match(/^(?:cpf|cnpj)\b\D*(\d[\d./\s-]{9,}\d)/))) return { documento: m[1] };
   if ((m = l.match(/^cep\b\D*(\d{2}\.?\d{3}-?\d{3})/))) return { cep: m[1] };
   if ((m = linha.match(/[^\s@:]+@[^\s@]+\.[^\s@]+/))) return { email: m[0] };
@@ -75,7 +77,8 @@ function extrairCampos(texto) {
 
 function ehPedidoDeNota(texto) {
   const c = extrairCampos(texto);
-  return Boolean(c.documento && (c.valorDiaria || c.diarias || c.checkin || c.placa));
+  // Dois campos reconhecidos já são uma tentativa de pedido: o que faltar é perguntado.
+  return Object.keys(c).length >= 2;
 }
 
 function digitoVerificador(numero, pesos) {
